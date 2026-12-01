@@ -573,3 +573,14 @@ def register_commands(app):
         else:
             print(f'DDL de columnas omitido ({db.engine.dialect.name}): create_all ya las creó.')
         print('fix-hojas-compra-semanales completado.')
+
+    @app.cli.command('limpiar-hojas-compra')
+    @click.option('--dry-run', is_flag=True, help='Solo muestra qué se completaría, avisaría y borraría.')
+    @with_appcontext
+    def limpiar_hojas_compra(dry_run):
+        """Retención de hojas de compra semanales: aviso a 5 días y borrado a 30 (cron diario). Idempotente."""
+        from app.services.hojas_compra_retencion import ejecutar_retencion_hojas
+        r = ejecutar_retencion_hojas(dry_run=dry_run)
+        prefijo = 'limpiar-hojas-compra (dry-run)' if dry_run else 'limpiar-hojas-compra'
+        print(f"{prefijo}: completadas={r['completadas']} por_avisar={r['por_avisar']} avisadas={r['avisadas']} "
+              f"por_eliminar={r['por_eliminar']} eliminadas={r['eliminadas']} errores={r['errores']}")
