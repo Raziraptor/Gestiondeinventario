@@ -157,12 +157,12 @@
                 {% endif %}
 
                 <!-- COMPRAS -->
-                {% if current_user.rol in ['super_admin', 'admin'] or current_user.perm_create_oc_standard or current_user.perm_create_oc_proyecto %}
+                {% if current_user.rol in ['super_admin', 'admin'] or current_user.perm_create_oc_standard or current_user.perm_create_oc_proyecto or current_user.perm_ver_hojas_compra or current_user.perm_gestionar_hojas_compra %}
                 <div class="sb-kicker">Compras</div>
 
                 {% if current_user.rol in ['super_admin', 'admin'] or current_user.perm_create_oc_standard %}
                 <a href="{{ url_for('purchasing.lista_ordenes') }}"
-                   class="sb-item {% if request.endpoint and request.endpoint.startswith('purchasing.') and 'proyecto' not in request.endpoint and 'aprobacion' not in request.endpoint %}active{% endif %}">
+                   class="sb-item {% if request.endpoint and request.endpoint.startswith('purchasing.') and 'proyecto' not in request.endpoint and 'aprobacion' not in request.endpoint and 'hoja' not in request.endpoint %}active{% endif %}">
                     <i class="ph ph-fill ph-file-text" aria-hidden="true"></i>
                     Órdenes de Compra
                     {% if nav_badges.oc_pendientes %}
@@ -171,9 +171,9 @@
                 </a>
                 {% endif %}
 
-                {% if current_user.rol in ['super_admin', 'admin'] or current_user.perm_create_oc_proyecto %}
+                {% if current_user.rol in ['super_admin', 'admin'] or current_user.perm_create_oc_proyecto or current_user.perm_ver_hojas_compra or current_user.perm_gestionar_hojas_compra %}
                 <a href="{{ url_for('purchasing.lista_proyectos_oc') }}"
-                   class="sb-item {% if request.endpoint and 'proyecto' in request.endpoint %}active{% endif %}">
+                   class="sb-item {% if request.endpoint and ('proyecto' in request.endpoint or 'hoja' in request.endpoint) %}active{% endif %}">
                     <i class="ph ph-fill ph-briefcase" aria-hidden="true"></i>
                     OC Proyectos
                 </a>

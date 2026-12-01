@@ -68,6 +68,8 @@ class AdminPermissionForm(FlaskForm):
     perm_edit_management     = BooleanField('Editar Gestión (Cat/Prov/Prod)')
     perm_create_oc_standard  = BooleanField('Crear OC Normal')
     perm_create_oc_proyecto  = BooleanField('Crear OC Proyecto')
+    perm_ver_hojas_compra       = BooleanField('Ver hoja completa (compras)')
+    perm_gestionar_hojas_compra = BooleanField('Gestionar hojas de compra')
     perm_do_salidas          = BooleanField('Registrar Salidas')
     perm_view_gastos         = BooleanField('Ver/Crear Gastos')
     perm_crear_incidencias   = BooleanField('Crear Incidencias')
@@ -276,6 +278,8 @@ def eliminar_usuario(id):
         usuario.perm_edit_management    = False
         usuario.perm_create_oc_standard = False
         usuario.perm_create_oc_proyecto = False
+        usuario.perm_ver_hojas_compra = False
+        usuario.perm_gestionar_hojas_compra = False
         usuario.perm_do_salidas         = False
         usuario.perm_view_gastos        = False
         log_actividad('eliminar', 'usuario',
@@ -534,6 +538,8 @@ def admin_panel():
         form.perm_edit_management.data    = user.perm_edit_management
         form.perm_create_oc_standard.data = user.perm_create_oc_standard
         form.perm_create_oc_proyecto.data = user.perm_create_oc_proyecto
+        form.perm_ver_hojas_compra.data = user.perm_ver_hojas_compra
+        form.perm_gestionar_hojas_compra.data = user.perm_gestionar_hojas_compra
         form.perm_do_salidas.data         = user.perm_do_salidas
         form.perm_view_gastos.data        = user.perm_view_gastos
         form.perm_crear_incidencias.data  = user.perm_crear_incidencias
@@ -570,6 +576,8 @@ def update_user_permissions(user_id):
             user_to_update.perm_edit_management    = form.perm_edit_management.data
             user_to_update.perm_create_oc_standard = form.perm_create_oc_standard.data
             user_to_update.perm_create_oc_proyecto = form.perm_create_oc_proyecto.data
+            user_to_update.perm_ver_hojas_compra = form.perm_ver_hojas_compra.data
+            user_to_update.perm_gestionar_hojas_compra = form.perm_gestionar_hojas_compra.data
             user_to_update.perm_do_salidas         = form.perm_do_salidas.data
             user_to_update.perm_view_gastos        = form.perm_view_gastos.data
             user_to_update.perm_crear_incidencias  = form.perm_crear_incidencias.data
@@ -807,6 +815,7 @@ def api_toggle_permiso(user_id):
         'perm_view_dashboard', 'perm_view_management', 'perm_edit_management',
         'perm_create_oc_standard', 'perm_create_oc_proyecto',
         'perm_do_salidas', 'perm_view_gastos', 'perm_crear_incidencias',
+        'perm_ver_hojas_compra', 'perm_gestionar_hojas_compra',
     }
 
     # IDOR oracle: buscar por org ANTES del rol-check
