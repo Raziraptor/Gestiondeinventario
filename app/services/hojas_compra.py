@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
 from app.helpers import now_mx
-from app.models import Producto, Proveedor, ProyectoOC, ProyectoOCDetalle, User
+from app.models import Movimiento, Producto, Proveedor, ProyectoOC, ProyectoOCDetalle, Stock, User
 
 ROLES_ADMIN = ('admin', 'super_admin')
 CANTIDAD_MAX = 1_000_000
@@ -289,3 +289,52 @@ def marcar_enviada(hoja, user, ahora=None):
         raise ValueError('La hoja no tiene productos por enviar.')
     hoja.estado = 'enviada'
     hoja.fecha_envio = ahora or now_mx()
+
+
+# ── Recepción ─────────────────────────────────────────────────────────────────
+
+def recibibles(hoja, user):
+    """Artículos no rechazados con pendiente que `user` puede recibir: los suyos; gestión, todos."""
+    return [d for d in detalles_visibles(hoja, user)
+            if not d.rechazado and d.cantidad_pendiente > 0
+            and (d.solicitante_id == user.id or puede_gestionar(user))]
+
+
+def recibir_items(hoja, user, cantidades, almacen, ahora=None):
+    """cantidades: {detalle_id: n}. Ids ajenos o no recibibles se ignoran. Catálogo entra a stock
+    (Stock + Movimiento 'entrada'); fuera de catálogo solo se marca. No hace commit.
+    Devuelve (procesados, descripciones_fuera_de_catalogo)."""
+    if hoja.estado not in ('enviada', 'recibida_parcial'):
+        raise ValueError('Solo se recibe una hoja marcada como enviada.')
+    ahora = ahora or now_mx()
+    procesados, externos, stocks = 0, [], {}
+    with db.session.no_autoflush:
+        for d in recibibles(hoja, user):
+            n = min(max(int(cantidades.get(d.id, 0) or 0), 0), d.cantidad_pendiente)
+            if n == 0:
+                continue
+            if d.producto_id:
+                # Un Stock por producto en este envío: con no_autoflush, uno recién creado no sale en la consulta.
+                stock = stocks.get(d.producto_id) or Stock.query.filter_by(
+                    producto_id=d.producto_id, almacen_id=almacen.id).first()
+                if stock is None:
+                    stock = Stock(producto_id=d.producto_id, almacen_id=almacen.id, cantidad=0,
+                                  stock_minimo=5, stock_maximo=100)
+                    db.session.add(stock)
+                stocks[d.producto_id] = stock
+                stock.cantidad += n
+                db.session.add(Movimiento(
+                    producto_id=d.producto_id, cantidad=n, tipo='entrada', fecha=ahora,
+                    motivo=f'Recepción hoja de compra #{hoja.id} — {hoja.proveedor_nombre}',
+                    almacen_id=almacen.id, organizacion_id=hoja.organizacion_id))
+            else:
+                externos.append(d.descripcion_nuevo or f'artículo #{d.id}')
+            d.cantidad_recibida = (d.cantidad_recibida or 0) + n
+            procesados += 1
+    if procesados:
+        activos = [d for d in hoja.detalles if not d.rechazado]
+        hoja.estado = 'recibida' if all(d.cantidad_pendiente == 0 for d in activos) else 'recibida_parcial'
+        hoja.recibido_por_id = user.id
+        if hoja.estado == 'recibida':
+            hoja.fecha_recepcion = ahora
+    return procesados, externos

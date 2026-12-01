@@ -36,6 +36,9 @@
                 {% if ver_completa %}
                 <a class="btn btn-outline-success rounded-pill px-3 fw-bold" href="{{ url_for('purchasing.excel_hoja_compra', id=hoja.id) }}"><i class="bi bi-file-earmark-excel me-1" aria-hidden="true"></i>Descargar Excel</a>
                 {% endif %}
+                {% if hoja.estado in ('enviada', 'recibida_parcial') %}
+                <a class="btn btn-success rounded-pill px-3 fw-bold" href="{{ url_for('purchasing.recibir_hoja_compra', id=hoja.id) }}"><i class="bi bi-box-seam me-1" aria-hidden="true"></i>Recibir</a>
+                {% endif %}
                 {# acciones-hoja #}
             </div>
         </div>

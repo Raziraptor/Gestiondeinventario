@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ titulo }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-3 mb-5">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ url_for('purchasing.lista_proyectos_oc') }}">OC de Proyectos</a></li>
+            <li class="breadcrumb-item"><a href="{{ url_for('purchasing.ver_hoja_compra', id=hoja.id) }}">{{ hoja.proveedor_nombre }}</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Recibir</li>
+        </ol>
+    </nav>
+    <h1 class="page-title mb-3"><i class="bi bi-box-seam text-primary me-2" aria-hidden="true"></i>{{ titulo }}</h1>
+
+    {% if items %}
+    <form method="POST" class="card shadow-sm border-0 rounded-4">
+        <div class="card-body p-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="mb-3" style="max-width:24rem">
+                <label for="almacenDestino" class="form-label fw-semibold">Almacén destino (productos de catálogo)</label>
+                <select id="almacenDestino" name="almacen_id" class="form-select" required>
+                    <option value="">Selecciona…</option>
+                    {% for a in almacenes %}<option value="{{ a.id }}">{{ a.nombre }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead>
+                        <tr>
+                            <th scope="col">Producto</th>
+                            <th scope="col">Solicitante</th>
+                            <th scope="col" class="text-end">Pendiente</th>
+                            <th scope="col">Recibir ahora</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for d in items %}
+                        <tr>
+                            <td>{{ d.descripcion }}{% if not d.producto_id %} <span class="badge bg-light text-dark border">Fuera de catálogo: no entra a stock</span>{% endif %}</td>
+                            <td>{{ d.solicitante.nombre_mostrado if d.solicitante else '—' }}</td>
+                            <td class="text-end">{{ d.cantidad_pendiente }}</td>
+                            <td><input type="number" name="recibir_{{ d.id }}" min="0" max="{{ d.cantidad_pendiente }}" value="{{ d.cantidad_pendiente }}" class="form-control form-control-sm" style="width:6rem" aria-label="Cantidad a recibir de {{ d.descripcion }}"></td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold">Registrar recepción</button>
+        </div>
+    </form>
+    {% else %}
+    <div class="empty-state">
+        <i class="bi bi-check2-circle empty-state-icon" aria-hidden="true"></i>
+        <h5>Nada por recibir</h5>
+        <p>No tienes productos pendientes de recibir en esta hoja.</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

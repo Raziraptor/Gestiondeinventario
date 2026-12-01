@@ -306,3 +306,48 @@ def excel_hoja_compra(id):
     respuesta.headers['Content-Type'] = mimetype
     respuesta.headers['Content-Disposition'] = f'attachment; filename="{nombre}.{ext}"'
     return respuesta
+
+
+# ── Recepción ─────────────────────────────────────────────────────────────────
+
+@purchasing_bp.route('/hojas-compra/<int:id>/recibir', methods=['GET', 'POST'])
+@login_required
+@check_org_permission
+def recibir_hoja_compra(id):
+    hoja = _hoja_o_404(id)
+    if hoja.estado not in ('enviada', 'recibida_parcial'):
+        flash('Solo se recibe una hoja marcada como enviada.', 'warning')
+        return _volver(id)
+    almacenes = Almacen.query.filter_by(organizacion_id=hoja.organizacion_id).order_by(Almacen.nombre).all()
+    contexto = dict(titulo=f'Recibir — {hoja.proveedor_nombre}', hoja=hoja, almacenes=almacenes,
+                    items=hc.recibibles(hoja, current_user))
+    if request.method == 'GET':
+        return render_template('hoja_compra_recibir.html', **contexto)
+    almacen = Almacen.query.filter_by(id=request.form.get('almacen_id', type=int),
+                                      organizacion_id=hoja.organizacion_id).first()
+    if almacen is None:
+        flash('Selecciona un almacén válido.', 'warning')
+        return render_template('hoja_compra_recibir.html', **contexto), 400
+    cantidades = {int(k[len('recibir_'):]): request.form.get(k, type=int) or 0
+                  for k in request.form if k.startswith('recibir_') and k[len('recibir_'):].isdigit()}
+    try:
+        procesados, externos = hc.recibir_items(hoja, current_user, cantidades, almacen)
+        if not procesados:
+            flash('No indicaste ninguna cantidad a recibir.', 'warning')
+            return redirect(url_for('purchasing.recibir_hoja_compra', id=id))
+        log_actividad('recibir', 'hoja_compra',
+                      f'Hoja #{hoja.id} ({hoja.proveedor_nombre}): {procesados} producto(s) recibidos en "{almacen.nombre}".',
+                      entidad_id=hoja.id)
+        db.session.commit()
+    except ValueError as e:
+        db.session.rollback()
+        flash(str(e), 'warning')
+        return _volver(id)
+    except Exception as e:
+        db.session.rollback()
+        _flash_err('Error al registrar la recepción. Intenta de nuevo.', e)
+        return _volver(id)
+    flash(f'{procesados} producto(s) recibidos.', 'success')
+    if externos:
+        flash(f'Fuera de catálogo (sin ingreso a stock): {", ".join(externos)}.', 'info')
+    return _volver(id)
