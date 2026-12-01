@@ -645,6 +645,7 @@ def nuevo_producto():
                 unidades_por_caja=int(request.form.get('unidades_por_caja') or 1),
                 organizacion_id=current_user.organizacion_id,
                 enlace_proveedor=request.form.get('enlace_proveedor'),
+                sku_proveedor=(request.form.get('sku_proveedor') or '').strip()[:60] or None,
             )
             db.session.add(nuevo_prod)
             db.session.flush()
@@ -740,6 +741,7 @@ def editar_producto(id):
             producto.proveedor_id       = request.form.get('proveedor_id') or None
             producto.unidades_por_caja  = int(request.form.get('unidades_por_caja') or 1)
             producto.enlace_proveedor   = request.form.get('enlace_proveedor')
+            producto.sku_proveedor      = (request.form.get('sku_proveedor') or '').strip()[:60] or None
 
             costo_raw = request.form.get('costo_estandar')
             producto.precio_unitario = float(costo_raw) if costo_raw and costo_raw.strip() else 0.0

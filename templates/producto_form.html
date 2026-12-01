@@ -98,6 +98,13 @@
                                 </div>
                                 <div class="form-text">URL directa para consultar o reordenar rápidamente.</div>
                             </div>
+                            <div class="col-12 col-md-6">
+                                <label for="sku_proveedor" class="form-label fw-semibold small text-muted mb-1">SKU del proveedor <span class="text-muted fw-normal">(opcional)</span></label>
+                                <input type="text" class="form-control font-monospace" id="sku_proveedor" name="sku_proveedor" maxlength="60"
+                                       value="{{ producto.sku_proveedor if producto and producto.sku_proveedor else '' }}"
+                                       placeholder="Número de parte del proveedor">
+                                <div class="form-text">Distinto del código interno y del SKU de Home Depot; se copia a las hojas de compra.</div>
+                            </div>
                         </div>
                     </div>
                 </div>
