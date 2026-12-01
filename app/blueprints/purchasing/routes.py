@@ -19,7 +19,7 @@ from threading import Thread
 
 from flask import (
     render_template, request, redirect, url_for, flash, send_file,
-    make_response, jsonify, current_app,
+    make_response, jsonify, current_app, abort,
 )
 from flask_login import login_required, current_user
 from sqlalchemy import extract, func
@@ -825,6 +825,8 @@ def exportar_proyecto_hd_csv(id):
         return redirect(url_for('purchasing.ver_proyecto_oc', id=id))
 
     proyecto_oc = get_item_or_404(ProyectoOC, id)
+    if proyecto_oc.semana_inicio is not None and proyecto_oc.organizacion_id != current_user.organizacion_id:
+        abort(404)  # get_item_or_404 no filtra org para super_admin; una hoja semanal es solo de su org
 
     from integrations.hd_quickorder import generar_csv_proyecto
     csv_bytes, omitidos, exportados = generar_csv_proyecto(proyecto_oc)
@@ -1107,6 +1109,15 @@ def eliminar_orden(id):
 # ÓRDENES DE COMPRA DE PROYECTO
 # ==============================================================================
 
+def _hoja_semanal_redirect(poc):
+    """Los flujos legados no aplican a hojas semanales: editar borra y recrea todos los artículos
+    (de todas las personas) y aprobar/enviar/cancelar/recibir tienen su propio flujo en /hojas-compra."""
+    if poc.semana_inicio is not None:
+        flash('Esta es una hoja de compra semanal: gestiónala desde su página.', 'info')
+        return redirect(url_for('purchasing.ver_hoja_compra', id=poc.id))
+    return None
+
+
 @purchasing_bp.route('/proyectos-oc')
 @login_required
 @check_org_permission
@@ -1169,6 +1180,8 @@ def ver_proyecto_oc(id):
         )
         .first_or_404()
     )
+    if proyecto_oc.semana_inicio is not None:
+        return redirect(url_for('purchasing.ver_hoja_compra', id=proyecto_oc.id))
     solicitud_pendiente = SolicitudAprobacion.query.filter_by(
         entidad_tipo='proyecto_oc',
         entidad_id=proyecto_oc.id,
@@ -1186,82 +1199,9 @@ def ver_proyecto_oc(id):
 @check_org_permission
 @check_permission('perm_create_oc_proyecto')
 def nuevo_proyecto_oc():
-    org_id = current_user.organizacion_id
-
-    productos_lista = [
-        {'id': p.id, 'nombre': p.nombre, 'codigo': p.codigo,
-         'precio_unitario': p.precio_unitario or getattr(p, 'costo', 0) or 0}
-        for p in Producto.query.filter_by(organizacion_id=org_id).all()
-    ]
-    proveedores_lista = [
-        {'id': p.id, 'nombre': p.nombre}
-        for p in Proveedor.query.filter_by(organizacion_id=org_id).order_by(Proveedor.nombre).all()
-    ]
-    almacenes = Almacen.query.filter_by(organizacion_id=org_id).all()
-
-    if request.method == 'POST':
-        try:
-            nombre_proyecto = request.form.get('nombre_proyecto')
-            almacen_id      = request.form.get('almacen_id')
-
-            if not nombre_proyecto:
-                flash("El nombre del proyecto es obligatorio.", "danger")
-                return render_template('proyecto_oc_form.html',
-                                       titulo="Crear OC de Proyecto",
-                                       productos=productos_lista,
-                                       proveedores=proveedores_lista,
-                                       almacenes=almacenes, orden=None)
-
-            nueva_orden = ProyectoOC(
-                nombre_proyecto=nombre_proyecto,
-                creador_id=current_user.id,
-                organizacion_id=org_id,
-                almacen_id=int(almacen_id) if (almacen_id and almacen_id.isdigit()) else None,
-                estado='borrador',
-            )
-            db.session.add(nueva_orden)
-            db.session.flush()
-
-            tipos                    = request.form.getlist('tipo_item[]')
-            productos_existentes_ids = request.form.getlist('producto_id_existente[]')
-            descripciones_nuevas     = request.form.getlist('descripcion_nuevo[]')
-            cantidades               = request.form.getlist('cantidad[]')
-            costos                   = request.form.getlist('costo_unitario[]')
-            proveedores_sugeridos    = request.form.getlist('proveedor_sugerido[]')
-            enlaces                  = request.form.getlist('enlace_proveedor[]')
-            comentarios              = request.form.getlist('comentarios_detalle[]')
-
-            for i in range(len(tipos)):
-                if not cantidades[i] or float(cantidades[i]) <= 0:
-                    continue
-                detalle = ProyectoOCDetalle(
-                    proyecto_oc_id=nueva_orden.id,
-                    cantidad=int(float(cantidades[i])),  # M-14: Integer column, truncate decimal
-                    costo_unitario=float(costos[i]) if costos[i] else 0.0,
-                    proveedor_sugerido=proveedores_sugeridos[i] if i < len(proveedores_sugeridos) else None,
-                    enlace_proveedor=enlaces[i] if i < len(enlaces) else None,
-                    comentarios_detalle=comentarios[i] if i < len(comentarios) else None,
-                    descripcion_nuevo=descripciones_nuevas[i] if i < len(descripciones_nuevas) else "Sin descripción",
-                )
-                if tipos[i] == 'existente':
-                    pid_raw = productos_existentes_ids[i] if i < len(productos_existentes_ids) else '0'
-                    if pid_raw.isdigit() and int(pid_raw) > 0:
-                        detalle.producto_id = int(pid_raw)
-                db.session.add(detalle)
-
-            db.session.commit()
-            flash(f'OC de Proyecto #{nueva_orden.id} creada exitosamente.', 'success')
-            return redirect(url_for('purchasing.lista_proyectos_oc'))
-
-        except Exception as e:
-            db.session.rollback()
-            _flash_err('Error al guardar la OC de proyecto. Intenta de nuevo.', e)
-
-    return render_template('proyecto_oc_form.html',
-                           titulo="Crear OC de Proyecto",
-                           productos=productos_lista,
-                           proveedores=proveedores_lista,
-                           almacenes=almacenes, orden=None)
+    """Ya no se crean OC de proyecto sueltas: cada quien agrega productos a la hoja semanal del proveedor."""
+    flash('Ahora las compras de proyecto se capturan en la hoja semanal de cada proveedor.', 'info')
+    return redirect(url_for('purchasing.lista_proyectos_oc') + '#hojas-semana')
 
 
 @purchasing_bp.route('/proyecto-oc/<int:id>/editar', methods=['GET', 'POST'])
@@ -1269,6 +1209,8 @@ def nuevo_proyecto_oc():
 @check_permission('perm_create_oc_proyecto')
 def editar_proyecto_oc(id):
     proyecto_oc = get_item_or_404(ProyectoOC, id)
+    if (r := _hoja_semanal_redirect(proyecto_oc)) is not None:
+        return r
     org_id = proyecto_oc.organizacion_id
 
     if proyecto_oc.estado != 'borrador':
@@ -1358,6 +1300,8 @@ def editar_proyecto_oc(id):
 @check_permission('perm_create_oc_proyecto')
 def solicitar_aprobacion_oc(id):
     proyecto_oc = get_item_or_404(ProyectoOC, id)
+    if (r := _hoja_semanal_redirect(proyecto_oc)) is not None:
+        return r
 
     if proyecto_oc.estado != 'borrador':
         flash('Solo se puede solicitar aprobación desde estado Borrador.', 'danger')
@@ -1398,6 +1342,8 @@ def solicitar_aprobacion_oc(id):
 @check_permission('perm_create_oc_proyecto')
 def enviar_proyecto_oc(id):
     proyecto_oc = get_item_or_404(ProyectoOC, id)
+    if (r := _hoja_semanal_redirect(proyecto_oc)) is not None:
+        return r
     es_admin = current_user.rol in ['super_admin', 'admin']
 
     if not es_admin:
@@ -1566,6 +1512,8 @@ def rechazar_solicitud(id):
 @check_permission('perm_create_oc_proyecto')
 def recibir_proyecto_oc(id):
     proyecto_oc = get_item_or_404(ProyectoOC, id)
+    if (r := _hoja_semanal_redirect(proyecto_oc)) is not None:
+        return r
     org_id      = proyecto_oc.organizacion_id
 
     if proyecto_oc.estado not in ('enviada', 'recibida_parcial'):
@@ -1677,6 +1625,10 @@ def generar_proyecto_oc_pdf(id):
         )
         .first_or_404()
     )
+    visibles = hc.detalles_visibles(proyecto_oc, current_user)
+    if proyecto_oc.semana_inicio is not None and not visibles:
+        abort(404)
+    detalles = [d for d in visibles if not d.rechazado]  # rechazados: fuera de las filas y del total
     org = Organizacion.query.get(proyecto_oc.organizacion_id)
 
     buffer = io.BytesIO()
@@ -1729,7 +1681,7 @@ def generar_proyecto_oc_pdf(id):
         Paragraph('Cant.', s_th), Paragraph('Costo Unit.', s_th), Paragraph('Subtotal', s_th),
     ]]
     total = 0
-    for d in proyecto_oc.detalles:
+    for d in detalles:
         if d.producto_id and d.producto:
             desc_html = f'<b>{_xml_escape(d.producto.nombre)}</b><br/><font size="8" color="gray">SKU: {_xml_escape(d.producto.codigo or "")}</font>'
         else:
@@ -1777,6 +1729,8 @@ def generar_proyecto_oc_pdf(id):
 @check_permission('perm_create_oc_proyecto')
 def cancelar_proyecto_oc(id):
     proyecto_oc = get_item_or_404(ProyectoOC, id)
+    if (r := _hoja_semanal_redirect(proyecto_oc)) is not None:
+        return r
 
     if current_user.rol not in ['super_admin', 'admin']:
         flash('Solo un administrador puede cancelar una OC de Proyecto.', 'danger')

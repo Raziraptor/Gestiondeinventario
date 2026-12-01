@@ -548,6 +548,9 @@ def exportar_proyectos_oc_excel():
     if prov_f:
         query = query.filter(ProyectoOC.filtro_proveedor(prov_f))
     proyectos = query.order_by(ProyectoOC.fecha_creacion.desc()).all()
+    from app.services.hojas_compra import detalles_visibles
+    visibles = {p.id: [d for d in detalles_visibles(p, current_user) if not d.rechazado] for p in proyectos}
+    proyectos = [p for p in proyectos if p.semana_inicio is None or visibles[p.id]]
 
     wb = openpyxl.Workbook()
 
@@ -596,8 +599,8 @@ def exportar_proyectos_oc_excel():
             poc.fecha_recepcion.strftime('%d/%m/%Y') if poc.fecha_recepcion else '—',
             poc.almacen.nombre if poc.almacen else '—',
             poc.recibido_por.username if poc.recibido_por else '—',
-            len(poc.detalles),
-            poc.costo_total,
+            len(visibles[poc.id]),
+            sum(d.subtotal for d in visibles[poc.id]),
         ]
         ws.append(row)
         for col in range(1, len(row) + 1):
@@ -616,7 +619,7 @@ def exportar_proyectos_oc_excel():
     last = len(proyectos) + 2
     ws.cell(last, 10, 'TOTAL:').font = t_font
     ws.cell(last, 10).alignment = Alignment(horizontal='right')
-    total_val = ws.cell(last, 11, sum(p.costo_total for p in proyectos))
+    total_val = ws.cell(last, 11, sum(d.subtotal for p in proyectos for d in visibles[p.id]))
     total_val.font = t_font
     total_val.number_format = '"$"#,##0.00'
     total_val.alignment = Alignment(horizontal='right')
@@ -642,7 +645,7 @@ def exportar_proyectos_oc_excel():
 
     row_idx = 2
     for poc in proyectos:
-        for d in poc.detalles:
+        for d in visibles[poc.id]:
             if d.producto_id and d.producto:
                 tipo  = 'Catálogo'
                 nombre = d.producto.nombre
