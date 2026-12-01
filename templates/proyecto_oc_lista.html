@@ -38,12 +38,48 @@
                    class="btn btn-outline-success shadow-sm rounded-pill px-3 fw-bold text-nowrap">
                     <i class="bi bi-file-earmark-excel me-1"></i> Excel
                 </a>
-                <a href="{{ url_for('purchasing.nuevo_proyecto_oc') }}" class="btn btn-primary shadow-sm rounded-pill px-4 fw-bold text-nowrap">
-                    <i class="bi bi-plus-lg me-1"></i> Crear OC de Proyecto
-                </a>
+                <a href="#hojas-semana" class="btn btn-primary shadow-sm rounded-pill px-4 fw-bold text-nowrap"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Agregar productos</a>
             </div>
         </div>
     </div>
+
+    <!-- HOJAS DE COMPRA SEMANALES (blueprint hojas-compra-semanales) -->
+    <section class="mb-4" id="hojas-semana" aria-labelledby="titulo-hojas-semana">
+        <h2 class="h5 fw-bold mb-1" id="titulo-hojas-semana"><i class="bi bi-calendar-week text-primary me-2" aria-hidden="true"></i>Hojas de compra de esta semana</h2>
+        <p class="text-muted small mb-3">Una hoja por proveedor. Abre el viernes 00:00 y cierra el jueves 23:59 (hora de México).</p>
+        <div class="row g-3">
+            {% for t in tarjetas %}
+            <div class="col-12 col-sm-6 col-lg-4 col-xxl-3">
+                <div class="card h-100 shadow-sm border-0 rounded-4 oc-card">
+                    <div class="card-body d-flex flex-column gap-2">
+                        <h3 class="h6 fw-bold mb-0">{{ t.nombre }}</h3>
+                        {% if not t.registrado %}<span class="badge bg-warning text-dark align-self-start">Proveedor no registrado</span>{% endif %}
+                        <p class="small text-muted mb-0">Tus productos: {{ t.mis_items }}{% if t.total_items is not none %} · En la hoja: {{ t.total_items }}{% endif %}</p>
+                        <div class="mt-auto d-flex flex-wrap gap-2">
+                            {% if puede_capturar %}
+                            <a href="{{ url_for('purchasing.agregar_hoja_compra', **t.params) }}" class="btn btn-sm btn-primary rounded-pill fw-bold">Agrega tus productos</a>
+                            {% endif %}
+                            {# tarjeta-ver-hoja #}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% else %}
+            <div class="col-12"><p class="text-muted mb-0">No hay proveedores registrados. Usa «Otro proveedor».</p></div>
+            {% endfor %}
+        </div>
+        {% if puede_capturar %}
+        <form method="GET" action="{{ url_for('purchasing.agregar_hoja_compra') }}" class="row g-2 align-items-end mt-3">
+            <div class="col-12 col-md-6 col-lg-4">
+                <label for="nombreOtroProveedor" class="form-label small fw-semibold mb-1">Otro proveedor (no registrado)</label>
+                <input type="text" id="nombreOtroProveedor" name="nombre" class="form-control" maxlength="100" list="sugerenciasProveedor" required>
+                <datalist id="sugerenciasProveedor">{% for s in sugerencias %}<option value="{{ s }}">{% endfor %}</datalist>
+            </div>
+            <div class="col-auto"><button type="submit" class="btn btn-outline-primary">Abrir hoja</button></div>
+        </form>
+        {% endif %}
+        {# hojas-anteriores #}
+    </section>
 
     <!-- SECCIÓN DE FILTROS -->
     <div class="card shadow-sm border-0 rounded-4 mb-4">
@@ -312,8 +348,8 @@
                 <i class="bi bi-clipboard-data empty-state-icon"></i>
                 <h5>Sin órdenes de proyecto</h5>
                 <p>No hay órdenes de compra de proyectos registradas. Crea una para gestionar los materiales de un proyecto específico.</p>
-                <a href="{{ url_for('purchasing.nuevo_proyecto_oc') }}" class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold">
-                    <i class="bi bi-plus-circle me-1"></i> Nueva OC de Proyecto
+                <a href="#hojas-semana" class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold">
+                    <i class="bi bi-plus-circle me-1"></i> Agregar productos
                 </a>
             </div>
         </div>

@@ -43,6 +43,8 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
 from . import purchasing_bp
+from .hojas import sugerencias_proveedor, tarjetas_y_anteriores
+from app.services import hojas_compra as hc
 from app.extensions import db
 from app.helpers import (
     now_mx, _flash_err, check_org_permission, check_permission, get_item_or_404,
@@ -1108,10 +1110,13 @@ def eliminar_orden(id):
 @purchasing_bp.route('/proyectos-oc')
 @login_required
 @check_org_permission
-@check_permission('perm_create_oc_proyecto')
 def lista_proyectos_oc():
+    if not hc.puede_entrar(current_user):
+        flash('No tienes permiso para acceder a esta función.', 'danger')
+        return redirect(url_for('main.index'))
     org_id = current_user.organizacion_id
     query  = ProyectoOC.query if current_user.rol == 'super_admin' else ProyectoOC.query.filter_by(organizacion_id=org_id)
+    query  = query.filter(ProyectoOC.semana_inicio.is_(None))  # las hojas semanales van en tarjetas
 
     mes           = request.args.get('mes',    type=int)
     ano           = request.args.get('ano',    type=int)
@@ -1126,21 +1131,26 @@ def lista_proyectos_oc():
     proyectos_oc = query.order_by(ProyectoOC.fecha_creacion.desc()).all()
 
     # Proveedores sugeridos realmente usados (texto libre por artículo),
-    # agrupados sin distinguir mayúsculas/espacios.
+    # agrupados sin distinguir mayúsculas/espacios. Solo OC legadas.
     prov_norm = func.lower(func.trim(ProyectoOCDetalle.proveedor_sugerido))
     prov_query = (
         db.session.query(func.min(func.trim(ProyectoOCDetalle.proveedor_sugerido)))
         .join(ProyectoOC)
-        .filter(ProyectoOCDetalle.proveedor_sugerido.isnot(None), prov_norm != '')
+        .filter(ProyectoOCDetalle.proveedor_sugerido.isnot(None), prov_norm != '',
+                ProyectoOC.semana_inicio.is_(None))
     )
     if current_user.rol != 'super_admin':
         prov_query = prov_query.filter(ProyectoOC.organizacion_id == org_id)
     proveedores_sug = [p for (p,) in prov_query.group_by(prov_norm).order_by(prov_norm).all()]
 
+    tarjetas, hojas_anteriores = tarjetas_y_anteriores(org_id, current_user) if org_id else ([], [])
     return render_template('proyecto_oc_lista.html',
                            proyectos_oc=proyectos_oc,
                            proveedores_sug=proveedores_sug, proveedor_sel=proveedor,
                            mes_sel=mes, ano_sel=ano, estado_sel=estado_filtro,
+                           tarjetas=tarjetas, hojas_anteriores=hojas_anteriores,
+                           sugerencias=sugerencias_proveedor(org_id) if org_id else [],
+                           puede_capturar=hc.puede_capturar(current_user),
                            titulo="OC de Proyectos")
 
 
