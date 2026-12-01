@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
 from app.helpers import now_mx
-from app.models import Producto, Proveedor, ProyectoOC, ProyectoOCDetalle
+from app.models import Producto, Proveedor, ProyectoOC, ProyectoOCDetalle, User
 
 ROLES_ADMIN = ('admin', 'super_admin')
 CANTIDAD_MAX = 1_000_000
@@ -231,3 +231,61 @@ def cambiar_cantidad(detalle, user, nueva, ahora=None):
     if nueva > detalle.cantidad and not hoja_abierta(detalle.proyecto_oc, ahora):
         raise ValueError('La hoja ya cerró: solo puedes bajar la cantidad.')
     detalle.cantidad = nueva
+
+
+# ── Gestión: avisos, rechazo, reenvío, enviada ────────────────────────────────
+
+def destinatarios_gestion(org_id):
+    """Ids de admins activos de la org y de quienes tienen 'gestionar hojas'."""
+    return [u.id for u in User.query.filter(
+        User.organizacion_id == org_id, User.is_active.is_(True),
+        db.or_(User.rol == 'admin', User.perm_gestionar_hojas_compra.is_(True)))]
+
+
+def rechazar_item(detalle, user, motivo=''):
+    """Rechaza un artículo no recibido (también después de marcar la hoja enviada). No hace commit."""
+    if not puede_gestionar(user):
+        raise PermissionError('No puedes rechazar productos.')
+    if detalle.rechazado:
+        raise ValueError('Ese producto ya estaba rechazado.')
+    if (detalle.cantidad_recibida or 0) > 0:
+        raise ValueError('Ese producto ya se recibió: ya no se puede rechazar.')
+    detalle.rechazado = True
+    detalle.motivo_rechazo = (motivo or '').strip()[:300] or None
+    detalle.rechazado_por_id = user.id
+
+
+def solicitar_de_nuevo(detalle, user, ahora=None):
+    """Copia un artículo rechazado propio a la hoja de la semana en curso del mismo proveedor.
+    Puede hacer commit al crear la hoja (obtener_o_crear_hoja); el artículo nuevo queda sin commit."""
+    if detalle.solicitante_id != user.id:
+        raise PermissionError('Solo quien lo pidió puede volver a solicitarlo.')
+    if not detalle.rechazado:
+        raise ValueError('Solo se vuelve a solicitar un producto rechazado.')
+    origen = detalle.proyecto_oc
+    prov = origen.proveedor
+    copia = {'producto_id': detalle.producto_id, 'descripcion_nuevo': detalle.descripcion_nuevo,
+             'cantidad': detalle.cantidad, 'costo_unitario': detalle.costo_unitario,
+             'sku_proveedor': detalle.sku_proveedor, 'proyecto_descripcion': detalle.proyecto_descripcion}
+    nombre = prov.nombre if prov else origen.proveedor_nombre
+    clave = normalizar_proveedor(prov.nombre) if prov else origen.proveedor_clave
+    hoja = obtener_o_crear_hoja(origen.organizacion_id, user.id, prov, nombre, clave, ahora)
+    if any(not x.rechazado and x.solicitante_id == user.id and x.producto_id == detalle.producto_id
+           and x.descripcion_nuevo == detalle.descripcion_nuevo for x in hoja.detalles):
+        raise ValueError('Ya volviste a solicitar ese producto en la hoja de esta semana.')
+    (nuevo,) = agregar_items(hoja, user, [copia], ahora)
+    return hoja, nuevo
+
+
+def marcar_enviada(hoja, user, ahora=None):
+    """Solo una hoja ya cerrada, en borrador y con algo no rechazado. No hace commit."""
+    if not puede_gestionar(user):
+        raise PermissionError('No puedes marcar hojas como enviadas.')
+    if hoja_abierta(hoja, ahora):
+        raise ValueError('La hoja sigue abierta hasta el jueves 23:59; márcala como enviada cuando cierre.')
+    if hoja.estado != 'borrador':
+        raise ValueError('La hoja ya estaba marcada como enviada.')
+    if not any(not d.rechazado for d in hoja.detalles):
+        raise ValueError('La hoja no tiene productos por enviar.')
+    hoja.estado = 'enviada'
+    hoja.fecha_envio = ahora or now_mx()

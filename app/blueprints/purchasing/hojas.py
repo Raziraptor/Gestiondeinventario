@@ -73,6 +73,13 @@ def _items_del_form():
     return items
 
 
+def _avisar_solicitud(org_id, hoja, n):
+    """Un aviso por envío a admins + gestores (sin el actor). Siempre después del commit."""
+    notificar(org_id, hc.destinatarios_gestion(org_id), f'Solicitud de compra — {hoja.proveedor_nombre}',
+              f'{current_user.nombre_mostrado} solicita {n} productos de {hoja.proveedor_nombre} para su aprobación',
+              f'/hojas-compra/{hoja.id}', actor_id=current_user.id)
+
+
 @purchasing_bp.route('/hojas-compra/agregar', methods=['GET', 'POST'])
 @login_required
 @check_org_permission
@@ -111,6 +118,7 @@ def agregar_hoja_compra():
         db.session.rollback()
         _flash_err('No se pudieron agregar los productos. Intenta de nuevo.', e)
         return render_template('hoja_compra_agregar.html', **contexto), 500
+    _avisar_solicitud(org_id, hoja, len(nuevos))
     flash(f'{len(nuevos)} producto(s) agregados a la hoja de {hoja.proveedor_nombre}.', 'success')
     return redirect(url_for('purchasing.lista_proyectos_oc'))
 
@@ -198,3 +206,76 @@ def cambiar_cantidad_hoja(did):
         db.session.rollback()
         flash(str(e), 'warning')
     return _volver(hoja_id)
+
+
+# ── Gestión ───────────────────────────────────────────────────────────────────
+
+@purchasing_bp.route('/hojas-compra/detalle/<int:did>/rechazar', methods=['POST'])
+@login_required
+@check_org_permission
+def rechazar_item_hoja(did):
+    d = _detalle_o_404(did)
+    hoja_id, org_id, proveedor = d.proyecto_oc_id, d.proyecto_oc.organizacion_id, d.proyecto_oc.proveedor_nombre
+    try:
+        hc.rechazar_item(d, current_user, request.form.get('motivo', ''))
+        log_actividad('rechazar', 'hoja_compra',
+                      f'Producto "{d.descripcion}" de la hoja #{hoja_id} rechazado. Motivo: {d.motivo_rechazo or "—"}',
+                      entidad_id=hoja_id)
+        db.session.commit()
+    except PermissionError:
+        db.session.rollback()
+        abort(403)
+    except ValueError as e:
+        db.session.rollback()
+        flash(str(e), 'warning')
+        return _volver(hoja_id)
+    notificar(org_id, [d.solicitante_id], f'Producto rechazado — {proveedor}',
+              f'{d.descripcion}: {d.motivo_rechazo or "sin motivo"}', f'/hojas-compra/{hoja_id}',
+              actor_id=current_user.id)
+    flash('Producto rechazado; se avisó a quien lo pidió.', 'success')
+    return _volver(hoja_id)
+
+
+@purchasing_bp.route('/hojas-compra/detalle/<int:did>/solicitar-de-nuevo', methods=['POST'])
+@login_required
+@check_org_permission
+def solicitar_de_nuevo_item(did):
+    d = _detalle_o_404(did)
+    origen_id, org_id = d.proyecto_oc_id, current_user.organizacion_id
+    if not hc.puede_capturar(current_user):
+        abort(403)
+    try:
+        hoja, nuevo = hc.solicitar_de_nuevo(d, current_user)
+        log_actividad('agregar', 'hoja_compra',
+                      f'Producto "{d.descripcion}" solicitado de nuevo en la hoja #{hoja.id}.', entidad_id=hoja.id)
+        db.session.commit()
+    except PermissionError:
+        db.session.rollback()
+        abort(403)
+    except ValueError as e:
+        db.session.rollback()
+        flash(str(e), 'warning')
+        return _volver(origen_id)
+    _avisar_solicitud(org_id, hoja, 1)
+    flash('Producto agregado de nuevo a la hoja de esta semana.', 'success')
+    return _volver(hoja.id)
+
+
+@purchasing_bp.route('/hojas-compra/<int:id>/enviada', methods=['POST'])
+@login_required
+@check_org_permission
+def marcar_hoja_enviada(id):
+    hoja = _hoja_o_404(id)
+    try:
+        hc.marcar_enviada(hoja, current_user)
+        log_actividad('enviar', 'hoja_compra', f'Hoja #{hoja.id} de {hoja.proveedor_nombre} marcada como enviada.',
+                      entidad_id=hoja.id)
+        db.session.commit()
+        flash('Hoja marcada como enviada.', 'success')
+    except PermissionError:
+        db.session.rollback()
+        abort(403)
+    except ValueError as e:
+        db.session.rollback()
+        flash(str(e), 'warning')
+    return _volver(id)

@@ -27,6 +27,12 @@
                 <a class="btn btn-primary rounded-pill px-3 fw-bold"
                    href="{{ url_for('purchasing.agregar_hoja_compra', proveedor_id=hoja.proveedor_id) if hoja.proveedor_id else url_for('purchasing.agregar_hoja_compra', nombre=hoja.proveedor_nombre) }}">Agrega tus productos</a>
                 {% endif %}
+                {% if gestionar and not abierta and hoja.estado == 'borrador' %}
+                <form method="POST" action="{{ url_for('purchasing.marcar_hoja_enviada', id=hoja.id) }}" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn btn-outline-primary rounded-pill px-3 fw-bold" type="submit">Marcar como enviada</button>
+                </form>
+                {% endif %}
                 {# acciones-hoja #}
             </div>
         </div>
@@ -74,6 +80,19 @@
                                 <form method="POST" action="{{ url_for('purchasing.quitar_item_hoja', did=d.id) }}" class="d-inline">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <button class="btn btn-sm btn-outline-danger" type="submit" aria-label="Quitar {{ d.descripcion }}"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                                </form>
+                                {% endif %}
+                                {% if gestionar and not d.rechazado and not d.cantidad_recibida %}
+                                <form method="POST" action="{{ url_for('purchasing.rechazar_item_hoja', did=d.id) }}" class="d-inline-flex gap-1 mt-1">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input type="text" name="motivo" maxlength="300" class="form-control form-control-sm" placeholder="Motivo (opcional)" aria-label="Motivo del rechazo de {{ d.descripcion }}">
+                                    <button class="btn btn-sm btn-outline-danger" type="submit">Rechazar</button>
+                                </form>
+                                {% endif %}
+                                {% if d.rechazado and d.solicitante_id == current_user.id %}
+                                <form method="POST" action="{{ url_for('purchasing.solicitar_de_nuevo_item', did=d.id) }}" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button class="btn btn-sm btn-outline-primary" type="submit">Solicitar de nuevo</button>
                                 </form>
                                 {% endif %}
                                 {# acciones-item #}
