@@ -71,9 +71,10 @@ def generar_csv_proyecto(proyecto_oc) -> tuple[bytes, list[str], int]:
         prov = (detalle.proveedor_sugerido or '').lower()
         return 'home depot' in prov or 'homedepot' in prov or 'hd pro' in prov
 
-    hd_detalles = [d for d in proyecto_oc.detalles if _es_hd(d)]
+    vigentes = [d for d in proyecto_oc.detalles if not d.rechazado]  # hoja semanal: sin rechazados
+    hd_detalles = [d for d in vigentes if _es_hd(d)]
     # Si no hay ítems identificados como HD, exportar todos
-    detalles_export = hd_detalles if hd_detalles else list(proyecto_oc.detalles)
+    detalles_export = hd_detalles if hd_detalles else vigentes
 
     omitidos = []
     exportados = 0
@@ -84,9 +85,9 @@ def generar_csv_proyecto(proyecto_oc) -> tuple[bytes, list[str], int]:
             omitidos.append(nombre or f'Detalle #{detalle.id}')
             continue
         if detalle.producto:
-            sku = detalle.producto.hd_sku or detalle.producto.codigo
+            sku = detalle.producto.hd_sku or detalle.sku_proveedor or detalle.producto.codigo
         else:
-            sku = (detalle.descripcion_nuevo or '').strip()
+            sku = (detalle.sku_proveedor or detalle.descripcion_nuevo or '').strip()
         if not sku:
             omitidos.append(f'Detalle #{detalle.id} sin nombre/SKU')
             continue

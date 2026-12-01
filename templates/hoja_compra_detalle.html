@@ -33,6 +33,9 @@
                     <button class="btn btn-outline-primary rounded-pill px-3 fw-bold" type="submit">Marcar como enviada</button>
                 </form>
                 {% endif %}
+                {% if ver_completa %}
+                <a class="btn btn-outline-success rounded-pill px-3 fw-bold" href="{{ url_for('purchasing.excel_hoja_compra', id=hoja.id) }}"><i class="bi bi-file-earmark-excel me-1" aria-hidden="true"></i>Descargar Excel</a>
+                {% endif %}
                 {# acciones-hoja #}
             </div>
         </div>

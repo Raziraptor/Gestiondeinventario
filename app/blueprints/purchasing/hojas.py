@@ -279,3 +279,30 @@ def marcar_hoja_enviada(id):
         db.session.rollback()
         flash(str(e), 'warning')
     return _volver(id)
+
+
+# ── Excel por proveedor ───────────────────────────────────────────────────────
+
+@purchasing_bp.route('/hojas-compra/<int:id>/excel')
+@login_required
+@check_org_permission
+def excel_hoja_compra(id):
+    hoja = _hoja_o_404(id)
+    if not hc.puede_ver_completa(current_user):
+        abort(403)
+    formato = None
+    if hoja.proveedor_id:
+        formato = FormatoProveedor.query.filter_by(proveedor_id=hoja.proveedor_id,
+                                                   organizacion_id=hoja.organizacion_id, activo=True).first()
+    from integrations.formato_proveedor import generar_archivo_hoja
+    try:
+        archivo, mimetype = generar_archivo_hoja(hoja, formato)
+    except ValueError as e:
+        flash(str(e), 'warning')
+        return _volver(id)
+    ext = 'csv' if 'csv' in mimetype else 'xlsx'
+    nombre = re.sub(r'[^\w\-. ]', '_', f'Hoja-{hoja.proveedor_nombre}-{hoja.semana_inicio:%Y-%m-%d}', flags=re.ASCII)[:80]
+    respuesta = make_response(archivo)
+    respuesta.headers['Content-Type'] = mimetype
+    respuesta.headers['Content-Disposition'] = f'attachment; filename="{nombre}.{ext}"'
+    return respuesta

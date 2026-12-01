@@ -3,13 +3,15 @@ Generación de archivos de OC en formato personalizado por proveedor.
 
 Cada proveedor puede tener un FormatoProveedor con columnas mapeadas
 desde campos internos (ej: "producto.codigo") a headers propios (ej: "Item Number").
-Soporta salida en CSV y XLSX.
+Soporta salida en CSV y XLSX. Sirve a la OC estándar (generar_archivo) y a la hoja de
+compra semanal (generar_archivo_hoja, blueprint hojas-compra-semanales).
 """
 
 import io
 import csv
 from decimal import Decimal
 from datetime import datetime
+from types import SimpleNamespace
 
 # Campos internos disponibles para mapear. Tupla (id_campo, etiqueta_legible).
 CAMPOS_DISPONIBLES = [
@@ -25,9 +27,27 @@ CAMPOS_DISPONIBLES = [
     ('orden.id',                 'ID de Orden'),
     ('orden.fecha_creacion',     'Fecha de Orden'),
     ('orden.proveedor.nombre',   'Nombre del Proveedor'),
+    ('producto.sku_proveedor',   'SKU del proveedor (catálogo)'),
+    # Solo tienen valor en una hoja de compra semanal; en una OC estándar salen vacíos.
+    ('sku_proveedor',            'SKU del proveedor (hoja semanal)'),
+    ('descripcion',              'Descripción (hoja semanal)'),
+    ('solicitante',              'Solicitante (hoja semanal)'),
+    ('proyecto_descripcion',     'Proyecto (hoja semanal)'),
 ]
 
 _CAMPO_IDS = {c for c, _ in CAMPOS_DISPONIBLES}
+
+# Hoja semanal cuyo proveedor no tiene FormatoProveedor activo.
+COLUMNAS_HOJA_POR_DEFECTO = [
+    {'campo': 'orden.proveedor.nombre',  'header': 'Proveedor'},
+    {'campo': 'sku_proveedor',           'header': 'SKU del proveedor'},
+    {'campo': 'descripcion',             'header': 'Descripción'},
+    {'campo': 'cantidad_solicitada',     'header': 'Cantidad'},
+    {'campo': 'costo_unitario_estimado', 'header': 'Costo unitario'},
+    {'campo': 'subtotal',                'header': 'Subtotal'},
+    {'campo': 'solicitante',             'header': 'Solicitante'},
+    {'campo': 'proyecto_descripcion',    'header': 'Proyecto'},
+]
 
 
 def _resolver_campo(campo: str, detalle, orden) -> str:
@@ -54,17 +74,24 @@ def _resolver_campo(campo: str, detalle, orden) -> str:
     return str(obj)
 
 
-def generar_archivo(orden, formato) -> tuple[bytes, str, list[str]]:
-    """
-    Genera el archivo de OC en el formato del proveedor.
+class _FilaHoja:
+    """Un ProyectoOCDetalle con los nombres de campo de OrdenCompraDetalle, más los de la hoja."""
 
-    Returns:
-        (bytes, mimetype, omitidos)
+    def __init__(self, d):
+        self.producto = d.producto
+        self.cantidad_solicitada = d.cantidad
+        self.costo_unitario_estimado = d.costo_unitario
+        self.cajas = None
+        self.subtotal = d.subtotal
+        self.enlace_proveedor = d.enlace_proveedor
+        self.sku_proveedor = d.sku_proveedor
+        self.descripcion = d.descripcion
+        self.solicitante = d.solicitante.nombre_mostrado if d.solicitante else ''
+        self.proyecto_descripcion = d.proyecto_descripcion
 
-    Raises:
-        ValueError: si formato.columnas está vacío.
-    """
-    columnas = formato.columnas or []
+
+def _construir_archivo(filas, orden, columnas, tipo_archivo) -> tuple[bytes, str]:
+    columnas = columnas or []
     if not columnas:
         raise ValueError('El formato no tiene columnas configuradas.')
 
@@ -77,23 +104,16 @@ def generar_archivo(orden, formato) -> tuple[bytes, str, list[str]]:
     if not campos_validos:
         raise ValueError('Ninguna columna configurada tiene un campo válido.')
 
-    omitidos = []
-    filas = []
-    for detalle in orden.detalles:
-        if not detalle.producto:
-            omitidos.append(f'Detalle #{detalle.id} sin producto')
-            continue
-        fila = [_resolver_campo(c, detalle, orden) for c in campos_validos]
-        filas.append(fila)
+    datos = [[_resolver_campo(c, fila, orden) for c in campos_validos] for fila in filas]
 
-    tipo = (formato.tipo_archivo or 'xlsx').lower()
+    tipo = (tipo_archivo or 'xlsx').lower()
 
     if tipo == 'csv':
         buf = io.StringIO()
         writer = csv.writer(buf)
         writer.writerow(headers_validos)
-        writer.writerows(filas)
-        return buf.getvalue().encode('utf-8'), 'text/csv; charset=utf-8', omitidos
+        writer.writerows(datos)
+        return buf.getvalue().encode('utf-8'), 'text/csv; charset=utf-8'
 
     # XLSX por defecto
     import openpyxl
@@ -113,12 +133,42 @@ def generar_archivo(orden, formato) -> tuple[bytes, str, list[str]]:
         cell.alignment = header_align
         ws.column_dimensions[openpyxl.utils.get_column_letter(col_idx)].width = 20
 
-    for row_idx, fila in enumerate(filas, 2):
+    for row_idx, fila in enumerate(datos, 2):
         for col_idx, valor in enumerate(fila, 1):
             ws.cell(row=row_idx, column=col_idx, value=valor)
 
     buf = io.BytesIO()
     wb.save(buf)
-    return (buf.getvalue(),
-            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            omitidos)
+    return buf.getvalue(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+
+def generar_archivo(orden, formato) -> tuple[bytes, str, list[str]]:
+    """
+    Genera el archivo de OC estándar en el formato del proveedor.
+
+    Returns:
+        (bytes, mimetype, omitidos)
+
+    Raises:
+        ValueError: si formato.columnas está vacío.
+    """
+    omitidos = []
+    filas = []
+    for detalle in orden.detalles:
+        if not detalle.producto:
+            omitidos.append(f'Detalle #{detalle.id} sin producto')
+            continue
+        filas.append(detalle)
+    archivo, mimetype = _construir_archivo(filas, orden, formato.columnas, formato.tipo_archivo)
+    return archivo, mimetype, omitidos
+
+
+def generar_archivo_hoja(hoja, formato=None) -> tuple[bytes, str]:
+    """Hoja de compra semanal: una fila por artículo NO rechazado, en orden de captura, incluidos
+    los fuera de catálogo. Sin formato: XLSX con COLUMNAS_HOJA_POR_DEFECTO."""
+    filas = [_FilaHoja(d) for d in sorted(hoja.detalles, key=lambda d: d.id) if not d.rechazado]
+    orden = SimpleNamespace(id=hoja.id, fecha_creacion=hoja.fecha_creacion,
+                            proveedor=SimpleNamespace(nombre=hoja.proveedor_nombre))
+    if formato is None:
+        return _construir_archivo(filas, orden, COLUMNAS_HOJA_POR_DEFECTO, 'xlsx')
+    return _construir_archivo(filas, orden, formato.columnas, formato.tipo_archivo)
