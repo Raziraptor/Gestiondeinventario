@@ -113,3 +113,88 @@ def agregar_hoja_compra():
         return render_template('hoja_compra_agregar.html', **contexto), 500
     flash(f'{len(nuevos)} producto(s) agregados a la hoja de {hoja.proveedor_nombre}.', 'success')
     return redirect(url_for('purchasing.lista_proyectos_oc'))
+
+
+# ── Detalle, quitar y cantidad ────────────────────────────────────────────────
+
+def _volver(hoja_id):
+    return redirect(url_for('purchasing.ver_hoja_compra', id=hoja_id))
+
+
+def _hoja_o_404(id):
+    org_id = _org()
+    return (ProyectoOC.query.filter_by(id=id, organizacion_id=org_id)
+            .filter(ProyectoOC.semana_inicio.isnot(None))
+            .options(selectinload(ProyectoOC.detalles).joinedload(ProyectoOCDetalle.producto))
+            .first_or_404())
+
+
+def _detalle_o_404(did):
+    """Artículo de una hoja semanal de la org del usuario y visible para él; si no, 404."""
+    org_id = _org()
+    d = (ProyectoOCDetalle.query.join(ProyectoOC)
+         .filter(ProyectoOCDetalle.id == did, ProyectoOC.organizacion_id == org_id,
+                 ProyectoOC.semana_inicio.isnot(None))
+         .first_or_404())
+    if d not in hc.detalles_visibles(d.proyecto_oc, current_user):
+        abort(404)
+    return d
+
+
+@purchasing_bp.route('/hojas-compra/<int:id>')
+@login_required
+@check_org_permission
+def ver_hoja_compra(id):
+    hoja = _hoja_o_404(id)
+    visibles = sorted(hc.detalles_visibles(hoja, current_user), key=lambda d: d.id)
+    grupos = {}
+    for d in visibles:
+        grupos.setdefault(d.solicitante.nombre_mostrado if d.solicitante else 'Sin solicitante', []).append(d)
+    return render_template('hoja_compra_detalle.html', titulo=f'Hoja de {hoja.proveedor_nombre}',
+                           hoja=hoja, grupos=grupos, abierta=hc.hoja_abierta(hoja),
+                           cierre=hc.cierre_semana(hoja.semana_inicio),
+                           ver_completa=hc.puede_ver_completa(current_user),
+                           gestionar=hc.puede_gestionar(current_user),
+                           total=sum(d.subtotal for d in visibles if not d.rechazado))
+
+
+@purchasing_bp.route('/hojas-compra/detalle/<int:did>/quitar', methods=['POST'])
+@login_required
+@check_org_permission
+def quitar_item_hoja(did):
+    d = _detalle_o_404(did)
+    hoja_id, descripcion = d.proyecto_oc_id, d.descripcion
+    try:
+        hc.quitar_item(d, current_user)
+        log_actividad('quitar', 'hoja_compra', f'Producto "{descripcion}" quitado de la hoja #{hoja_id}.',
+                      entidad_id=hoja_id)
+        db.session.commit()
+        flash('Producto quitado de la hoja.', 'success')
+    except PermissionError:
+        db.session.rollback()
+        abort(403)
+    except ValueError as e:
+        db.session.rollback()
+        flash(str(e), 'warning')
+    return _volver(hoja_id)
+
+
+@purchasing_bp.route('/hojas-compra/detalle/<int:did>/cantidad', methods=['POST'])
+@login_required
+@check_org_permission
+def cambiar_cantidad_hoja(did):
+    d = _detalle_o_404(did)
+    hoja_id = d.proyecto_oc_id
+    try:
+        hc.cambiar_cantidad(d, current_user, request.form.get('cantidad', ''))
+        log_actividad('editar', 'hoja_compra', f'Cantidad de "{d.descripcion}" cambiada a {d.cantidad} en la hoja #{hoja_id}.',
+                      entidad_id=hoja_id)
+        db.session.commit()
+        flash('Cantidad actualizada.', 'success')
+    except PermissionError:
+        db.session.rollback()
+        abort(403)
+    except ValueError as e:
+        db.session.rollback()
+        flash(str(e), 'warning')
+    return _volver(hoja_id)
