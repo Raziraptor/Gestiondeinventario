@@ -171,6 +171,20 @@ class ProyectoOC(db.Model):
     recibido_por    = db.relationship('User', foreign_keys='ProyectoOC.recibido_por_id',
                                       overlaps='proyectos_oc_creados')
 
+    # Hoja de compra semanal (blueprint hojas-compra-semanales). Todo NULL en una OC de proyecto legada.
+    semana_inicio    = db.Column(db.Date, nullable=True, index=True)
+    proveedor_id     = db.Column(db.Integer, db.ForeignKey('proveedor.id', ondelete='SET NULL'), nullable=True)
+    proveedor        = db.relationship('Proveedor', foreign_keys='ProyectoOC.proveedor_id')
+    proveedor_nombre = db.Column(db.String(100), nullable=True)
+    proveedor_clave  = db.Column(db.String(100), nullable=True)
+    completada_en    = db.Column(db.DateTime, nullable=True)
+    aviso_expiracion_enviado = db.Column(db.Boolean, nullable=False, default=False)
+
+    __table_args__ = (
+        db.UniqueConstraint('organizacion_id', 'proveedor_clave', 'semana_inicio',
+                            name='uq_proyecto_oc_hoja_semana'),
+    )
+
     detalles = db.relationship('ProyectoOCDetalle', backref='proyecto_oc', lazy=True,
                                cascade='all, delete-orphan')
 
@@ -181,6 +195,10 @@ class ProyectoOC(db.Model):
     @property
     def totalmente_recibida(self):
         return bool(self.detalles) and all(d.cantidad_pendiente == 0 for d in self.detalles)
+
+    @property
+    def es_semanal(self):
+        return self.semana_inicio is not None
 
     @staticmethod
     def filtro_proveedor(nombre):
@@ -204,6 +222,15 @@ class ProyectoOCDetalle(db.Model):
     enlace_proveedor    = db.Column(db.Text,         nullable=True)
     comentarios_detalle = db.Column(db.Text,         nullable=True)
 
+    # Hoja semanal: quién lo pidió, SKU del proveedor, proyecto y rechazo. NULL/False en OC legadas.
+    solicitante_id       = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), nullable=True)
+    solicitante          = db.relationship('User', foreign_keys='ProyectoOCDetalle.solicitante_id')
+    rechazado_por_id     = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), nullable=True)
+    sku_proveedor        = db.Column(db.String(60),  nullable=True)
+    proyecto_descripcion = db.Column(db.String(200), nullable=True)
+    rechazado            = db.Column(db.Boolean, nullable=False, default=False)
+    motivo_rechazo       = db.Column(db.String(300), nullable=True)
+
     @property
     def cantidad_pendiente(self):
         return max(0, self.cantidad - (self.cantidad_recibida or 0))
@@ -211,3 +238,7 @@ class ProyectoOCDetalle(db.Model):
     @property
     def subtotal(self):
         return self.cantidad * self.costo_unitario
+
+    @property
+    def descripcion(self):
+        return self.producto.nombre if self.producto else (self.descripcion_nuevo or '')

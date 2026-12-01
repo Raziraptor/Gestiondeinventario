@@ -19,6 +19,7 @@ class Producto(db.Model):
     imagen_url      = db.Column(db.String(255), nullable=True)
     enlace_proveedor= db.Column(db.Text,        nullable=True)
     hd_sku          = db.Column(db.String(30),  nullable=True)
+    sku_proveedor   = db.Column(db.String(60),  nullable=True)  # número de parte del proveedor
 
     categoria_id    = db.Column(db.Integer, db.ForeignKey('categoria.id'),  nullable=True)
     categoria       = db.relationship('Categoria', backref='productos', lazy=True)

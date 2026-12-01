@@ -541,3 +541,35 @@ def register_commands(app):
               f"por_eliminar={r['por_eliminar']} eliminadas={r['eliminadas']} "
               f"archivos_borrados={r['archivos_borrados']} archivos_rechazados={r['archivos_rechazados']} "
               f"errores={r['errores']}")
+
+    @app.cli.command('fix-hojas-compra-semanales')
+    @with_appcontext
+    def fix_hojas_compra_semanales():
+        """Hojas de compra semanales: columnas e índices nuevos. Idempotente."""
+        from app.extensions import db
+        if db.engine.dialect.name == 'postgresql':
+            stmts = [
+                'ALTER TABLE proyecto_oc ADD COLUMN IF NOT EXISTS semana_inicio DATE',
+                'ALTER TABLE proyecto_oc ADD COLUMN IF NOT EXISTS proveedor_id INTEGER REFERENCES proveedor(id) ON DELETE SET NULL',
+                'ALTER TABLE proyecto_oc ADD COLUMN IF NOT EXISTS proveedor_nombre VARCHAR(100)',
+                'ALTER TABLE proyecto_oc ADD COLUMN IF NOT EXISTS proveedor_clave VARCHAR(100)',
+                'ALTER TABLE proyecto_oc ADD COLUMN IF NOT EXISTS completada_en TIMESTAMP',
+                'ALTER TABLE proyecto_oc ADD COLUMN IF NOT EXISTS aviso_expiracion_enviado BOOLEAN NOT NULL DEFAULT FALSE',
+                'CREATE INDEX IF NOT EXISTS ix_proyecto_oc_semana_inicio ON proyecto_oc(semana_inicio)',
+                'CREATE UNIQUE INDEX IF NOT EXISTS uq_proyecto_oc_hoja_semana ON proyecto_oc(organizacion_id, proveedor_clave, semana_inicio)',
+                'ALTER TABLE proyecto_oc_detalle ADD COLUMN IF NOT EXISTS solicitante_id INTEGER REFERENCES "user"(id) ON DELETE SET NULL',
+                'ALTER TABLE proyecto_oc_detalle ADD COLUMN IF NOT EXISTS rechazado_por_id INTEGER REFERENCES "user"(id) ON DELETE SET NULL',
+                'ALTER TABLE proyecto_oc_detalle ADD COLUMN IF NOT EXISTS sku_proveedor VARCHAR(60)',
+                'ALTER TABLE proyecto_oc_detalle ADD COLUMN IF NOT EXISTS proyecto_descripcion VARCHAR(200)',
+                'ALTER TABLE proyecto_oc_detalle ADD COLUMN IF NOT EXISTS rechazado BOOLEAN NOT NULL DEFAULT FALSE',
+                'ALTER TABLE proyecto_oc_detalle ADD COLUMN IF NOT EXISTS motivo_rechazo VARCHAR(300)',
+                'ALTER TABLE producto ADD COLUMN IF NOT EXISTS sku_proveedor VARCHAR(60)',
+                'ALTER TABLE "user" ADD COLUMN IF NOT EXISTS perm_ver_hojas_compra BOOLEAN NOT NULL DEFAULT FALSE',
+                'ALTER TABLE "user" ADD COLUMN IF NOT EXISTS perm_gestionar_hojas_compra BOOLEAN NOT NULL DEFAULT FALSE',
+            ]
+            with db.engine.connect() as conn:
+                for stmt in stmts:
+                    conn.execute(text(stmt)); conn.commit(); print(f'OK: {stmt[:70]}')
+        else:
+            print(f'DDL de columnas omitido ({db.engine.dialect.name}): create_all ya las creó.')
+        print('fix-hojas-compra-semanales completado.')

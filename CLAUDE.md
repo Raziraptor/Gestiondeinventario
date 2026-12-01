@@ -210,3 +210,8 @@ DM Sans (Google Fonts) + Bootstrap Icons 1.11.3 + Chart.js + PWA (manifest + SW)
 - M-2: Magic bytes en uploads (PIL.verify para imágenes, header check xlsx/csv)
 - M-4: Pinear versiones en `requirements.txt`
 - **Servidor**: `flask add-hd-session-table && sudo systemctl restart inventario`
+
+<!-- hojas-compra-semanales: puntero -->
+## Hojas de compra semanales
+Reglas: `.claude/rules/hojas-compra.md` · diseño: `blueprints/hojas-compra-semanales-blueprint.md` (locales, no versionados).
+Tests: `python -m pytest -q tests/test_hojas_compra_*.py` (suite: `python -m pytest -q`).

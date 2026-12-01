@@ -74,6 +74,8 @@ class User(db.Model, UserMixin):
     perm_do_salidas        = db.Column(db.Boolean, nullable=False, default=False)
     perm_view_gastos       = db.Column(db.Boolean, nullable=False, default=False)
     perm_crear_incidencias = db.Column(db.Boolean, nullable=False, default=False)
+    perm_ver_hojas_compra       = db.Column(db.Boolean, nullable=False, default=False)
+    perm_gestionar_hojas_compra = db.Column(db.Boolean, nullable=False, default=False)
 
     nombre_completo = db.Column(db.String(120), nullable=True)
 
