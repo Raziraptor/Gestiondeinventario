@@ -37,6 +37,17 @@ def register_commands(app):
                 except Exception as e:
                     conn.rollback(); print(f'Omitido: {e}')
 
+    @app.cli.command('fix-movimiento-tipo')
+    @with_appcontext
+    def fix_movimiento_tipo():
+        """Amplía movimiento.tipo: 'transferencia-entrada' mide 21. Idempotente."""
+        from app.extensions import db
+        if db.engine.dialect.name == 'postgresql':
+            with db.engine.connect() as conn:
+                conn.execute(text("ALTER TABLE movimiento ALTER COLUMN tipo TYPE VARCHAR(30)"))
+                conn.commit()
+        print('OK: movimiento.tipo VARCHAR(30)')
+
     @app.cli.command('fix-float-to-numeric')
     @with_appcontext
     def fix_float_to_numeric():

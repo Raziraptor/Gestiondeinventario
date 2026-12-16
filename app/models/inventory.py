@@ -93,7 +93,7 @@ class Movimiento(db.Model):
     producto_id     = db.Column(db.Integer, db.ForeignKey('producto.id'),    nullable=False)
     producto        = db.relationship('Producto', backref='movimientos', lazy=True)
     cantidad        = db.Column(db.Integer,    nullable=False)
-    tipo            = db.Column(db.String(20), nullable=False)
+    tipo            = db.Column(db.String(30), nullable=False)
     fecha           = db.Column(db.DateTime,   nullable=False, default=now_mx)
     motivo          = db.Column(db.String(255), nullable=False)
     orden_compra_id = db.Column(db.Integer, db.ForeignKey('orden_compra.id'), nullable=True)
