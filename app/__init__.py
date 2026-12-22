@@ -14,6 +14,7 @@ _BADGE_CACHE_MAX = 500    # L-13: cap size to prevent unbounded growth
 
 from flask import Flask
 from flask.json.provider import DefaultJSONProvider
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .config import config
 from .extensions import db, login_manager, csrf, limiter, mail
@@ -39,6 +40,10 @@ def create_app(config_name=None):
         static_folder='../static',
     )
     app.config.from_object(config[config_name])
+
+    # nginx es el único proxy delante: sin esto el limitador ve siempre 127.0.0.1
+    # y todos los usuarios comparten un mismo contador de intentos.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1)
 
     # Werkzeug 2.x lee max_form_parts directo del request_class (Flask 3.x lo lee
     # del config automáticamente; esto cubre ambas versiones).

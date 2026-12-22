@@ -108,3 +108,12 @@ class TestAuthenticationRequired:
     def test_register_page_publicly_accessible(self, client):
         r = client.get('/register')
         assert r.status_code == 200
+
+
+class TestProxyFix:
+    def test_ip_del_cliente_viene_de_x_forwarded_for(self, app):
+        """Detrás de nginx el limitador debe ver la IP real, no 127.0.0.1."""
+        from flask import request
+        app.add_url_rule('/_ip', 'ip_test', lambda: request.remote_addr)
+        r = app.test_client().get('/_ip', headers={'X-Forwarded-For': '9.9.9.9'})
+        assert r.get_data(as_text=True) == '9.9.9.9'

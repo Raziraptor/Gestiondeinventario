@@ -208,7 +208,7 @@ DM Sans (Google Fonts) + Bootstrap Icons 1.11.3 + Chart.js + PWA (manifest + SW)
 **Pendiente (infraestructura, no bloqueante):**
 - M-1: CSP `unsafe-inline`/`unsafe-eval` — requiere refactor inline JS con nonces
 - M-2: Magic bytes en uploads (PIL.verify para imágenes, header check xlsx/csv)
-- M-4: Pinear versiones en `requirements.txt`
+- M-4: ✅ versiones ya fijadas (revisar con `pip-audit`; quedan `google-genai` y `playwright-stealth` sin fijar). ProxyFix activo (`app/__init__.py`): el limitador usa la IP de `X-Forwarded-For`. Auditoría del 2026-12-22 y runbook de endurecimiento del droplet: `docs/reporte-funcionamiento-seguridad-2026-12-22.md` y `docs/runbook-endurecimiento-servidor.md` (locales, no versionados: repo público)
 - **Servidor**: `flask add-hd-session-table && sudo systemctl restart inventario`
 
 <!-- hojas-compra-semanales: puntero -->
