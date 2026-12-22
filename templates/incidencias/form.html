@@ -23,7 +23,7 @@
   <div class="d-flex flex-wrap gap-2 mt-3">
     {% for f in p.fotos %}
     <figure class="m-0" style="width:110px;">
-      <img src="{{ url_for('static', filename=f.path) }}" data-zoomable
+      <img src="{{ foto_url(f.path) }}" data-zoomable
            alt="{{ f.descripcion or 'Foto del pendiente' }}" class="img-fluid rounded"
            style="height:80px;width:100%;object-fit:cover;">
       {% if f.descripcion %}<figcaption class="small text-muted text-truncate">{{ f.descripcion }}</figcaption>{% endif %}

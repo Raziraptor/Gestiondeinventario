@@ -7,8 +7,9 @@ from datetime import date, datetime
 from io import BytesIO
 
 from flask import (abort, current_app, flash, make_response,
-                   redirect, render_template, request, url_for)
+                   redirect, render_template, request, send_from_directory, url_for)
 from flask_login import current_user, login_required
+from sqlalchemy import or_
 
 from . import incidents_bp
 from app.extensions import db
@@ -193,6 +194,41 @@ def _incidencia_visible_or_404(id):
     if not puede_ver(inc, current_user):
         abort(404)
     return inc
+
+
+_RE_RUTA_FOTO = re.compile(r'uploads/incidencias/(\d+)/([\w\-]+\.(?:png|jpg|jpeg|gif|webp))')
+
+
+@incidents_bp.app_template_global()
+def foto_url(ruta):
+    """URL de una foto de incidencia: pasa por la app (con sesión), no por el estático de nginx."""
+    m = _RE_RUTA_FOTO.fullmatch(ruta or '')
+    if not m:
+        return url_for('static', filename=ruta)
+    return url_for('incidents.foto_incidencia', org_id=int(m[1]), nombre=m[2])
+
+
+@incidents_bp.route('/incidencias/foto/<int:org_id>/<nombre>')
+@login_required
+@check_org_permission
+def foto_incidencia(org_id, nombre):
+    """Entrega la foto solo a quien puede ver su incidencia; antes bastaba tener el enlace."""
+    ruta = f'uploads/incidencias/{org_id}/{nombre}'
+    if org_id != current_user.organizacion_id or not _RE_RUTA_FOTO.fullmatch(ruta):
+        abort(404)
+    inc_id = (
+        db.session.query(Pendiente.incidencia_id).join(PendienteFoto, PendienteFoto.pendiente_id == Pendiente.id)
+        .filter(PendienteFoto.path == ruta).scalar()
+        or db.session.query(IncidenciaAvance.incidencia_id).filter(IncidenciaAvance.foto_path == ruta).scalar()
+        or db.session.query(Incidencia.id).filter(or_(Incidencia.foto1_path == ruta, Incidencia.foto2_path == ruta,
+                                                      Incidencia.foto3_path == ruta)).scalar()
+    )
+    if not inc_id:
+        abort(404)
+    _incidencia_visible_or_404(inc_id)
+    resp = send_from_directory(os.path.dirname(ruta_absoluta_foto(ruta)), nombre)
+    resp.headers['Cache-Control'] = 'private, max-age=3600'
+    return resp
 
 
 def _etiqueta_estado(e: str) -> str:
