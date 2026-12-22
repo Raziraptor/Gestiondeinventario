@@ -2,16 +2,19 @@
 Blueprint de autenticación — registro, login, logout, reset de contraseña y cuenta.
 """
 
+import base64
+import io
 import os
 import hashlib
 import logging
+import time
 from datetime import datetime, timedelta
 from threading import Thread
 from urllib.parse import urlparse
 
 import requests
 from flask import (
-    render_template, redirect, url_for, flash, request, current_app
+    render_template, redirect, url_for, flash, request, current_app, session
 )
 from flask_login import (
     login_user, logout_user, login_required, current_user
@@ -30,7 +33,8 @@ from wtforms.validators import (
 from . import auth_bp
 from app.extensions import db, limiter
 from app.models import User, Organizacion, TokenUsado
-from app.helpers import now_mx, _flash_err, save_picture, allowed_file, log_actividad
+from app.services import totp
+from app.helpers import now_mx, _flash_err, save_picture, allowed_file, log_actividad, MIN_PASSWORD
 
 
 # ── WTForms ───────────────────────────────────────────────────────────────────
@@ -38,7 +42,7 @@ from app.helpers import now_mx, _flash_err, save_picture, allowed_file, log_acti
 class RegistrationForm(FlaskForm):
     username = StringField('Usuario', validators=[DataRequired(), Length(min=4, max=80)])
     email = StringField('E-mail', validators=[DataRequired(), Email(message='E-mail no válido.')])
-    password = PasswordField('Contraseña', validators=[DataRequired(), Length(min=6)])
+    password = PasswordField('Contraseña', validators=[DataRequired(), Length(min=MIN_PASSWORD, message=f'La contraseña debe tener al menos {MIN_PASSWORD} caracteres.')])
     confirm_password = PasswordField('Confirmar Contraseña',
                                      validators=[DataRequired(), EqualTo('password', message='Las contraseñas deben coincidir.')])
 
@@ -84,7 +88,7 @@ class UpdateAccountForm(FlaskForm):
 
 class ChangePasswordForm(FlaskForm):
     old_password = PasswordField('Contraseña Actual', validators=[DataRequired()])
-    password = PasswordField('Nueva Contraseña', validators=[DataRequired(), Length(min=6)])
+    password = PasswordField('Nueva Contraseña', validators=[DataRequired(), Length(min=MIN_PASSWORD, message=f'La contraseña debe tener al menos {MIN_PASSWORD} caracteres.')])
     confirm_password = PasswordField('Confirmar Nueva Contraseña',
                                      validators=[DataRequired(), EqualTo('password', message='Las contraseñas deben coincidir.')])
     submit_password = SubmitField('Cambiar Contraseña')
@@ -96,7 +100,7 @@ class RequestResetForm(FlaskForm):
 
 
 class ResetPasswordForm(FlaskForm):
-    password = PasswordField('Nueva Contraseña', validators=[DataRequired(), Length(min=6)])
+    password = PasswordField('Nueva Contraseña', validators=[DataRequired(), Length(min=MIN_PASSWORD, message=f'La contraseña debe tener al menos {MIN_PASSWORD} caracteres.')])
     confirm_password = PasswordField('Confirmar Nueva Contraseña',
                                      validators=[DataRequired(), EqualTo('password', message='Las contraseñas deben coincidir.')])
     submit = SubmitField('Restablecer Contraseña')
@@ -261,6 +265,11 @@ def login():
             if not user.is_active:
                 flash('Esta cuenta ha sido desactivada. Contacta al administrador.', 'warning')
                 return render_template('login.html', titulo="Inicio de Sesión", form=form)
+            if user.totp_activo:
+                # La contraseña ya es correcta; falta el segundo paso antes de abrir sesión.
+                session['pending_2fa'] = {'uid': user.id, 'ts': time.time(), 'intentos': 0,
+                                          'next': request.args.get('next')}
+                return redirect(url_for('auth.login_2fa'))
             login_user(user)
             next_page = request.args.get('next')
             flash('Inicio de sesión exitoso.', 'success')
@@ -272,6 +281,96 @@ def login():
             flash('Inicio de sesión fallido. Verifica tu usuario y contraseña.', 'danger')
 
     return render_template('login.html', titulo="Inicio de Sesión", form=form)
+
+
+@auth_bp.route('/login/2fa', methods=['GET', 'POST'])
+@limiter.limit("10 per minute; 30 per hour")
+def login_2fa():
+    """Segundo paso del login: código de la app de autenticación o código de recuperación."""
+    pend = session.get('pending_2fa')
+    user = db.session.get(User, pend['uid']) if pend else None
+    if not user or not user.totp_activo or not user.is_active or time.time() - pend['ts'] > 300:
+        session.pop('pending_2fa', None)
+        flash('La verificación expiró. Inicia sesión de nuevo.', 'warning')
+        return redirect(url_for('auth.login'))
+
+    if request.method == 'POST':
+        if totp.codigo_valido(user, request.form.get('codigo', '')):
+            db.session.commit()  # guarda el código de recuperación consumido, si fue ese
+            session.pop('pending_2fa')
+            login_user(user)
+            flash('Inicio de sesión exitoso.', 'success')
+            return redirect(_next_seguro(pend['next']) or url_for('main.index'))
+        pend['intentos'] += 1
+        if pend['intentos'] >= 5:
+            session.pop('pending_2fa')
+            flash('Demasiados intentos. Inicia sesión de nuevo.', 'danger')
+            return redirect(url_for('auth.login'))
+        session['pending_2fa'] = pend
+        flash('Código incorrecto.', 'danger')
+    return render_template('login_2fa.html', titulo='Verificación en dos pasos')
+
+
+_LIBRES_2FA = {'auth.cuenta_2fa', 'auth.logout', 'static', 'main.health', 'main.service_worker', 'main.offline_page'}
+
+
+@auth_bp.before_app_request
+def _exigir_2fa_a_admins():
+    if (current_app.config.get('REQUIRE_2FA_ADMIN') and current_user.is_authenticated
+            and current_user.rol in ('admin', 'super_admin') and not current_user.totp_activo
+            and request.endpoint not in _LIBRES_2FA):
+        flash('Como administrador debes activar la verificación en dos pasos para continuar.', 'warning')
+        return redirect(url_for('auth.cuenta_2fa'))
+
+
+def _qr_png_base64(texto):
+    import qrcode
+    img = qrcode.make(texto, box_size=6, border=2)
+    buf = io.BytesIO()
+    img.save(buf, format='PNG')
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+@auth_bp.route('/cuenta/2fa', methods=['GET', 'POST'])
+@login_required
+@limiter.limit("20 per minute")
+def cuenta_2fa():
+    """Activar o desactivar la verificación en dos pasos."""
+    accion = request.form.get('accion') if request.method == 'POST' else None
+    es_admin = current_user.rol in ('admin', 'super_admin')
+
+    if accion == 'activar' and not current_user.totp_activo:
+        secreto = session.get('totp_setup')
+        if secreto and totp.verificar(secreto, request.form.get('codigo', '')):
+            codigos = totp.activar(current_user, secreto)
+            log_actividad('activar_2fa', 'usuario', f'{current_user.username} activó la verificación en dos pasos.',
+                          entidad_id=current_user.id)
+            db.session.commit()
+            session.pop('totp_setup', None)
+            return render_template('cuenta_2fa.html', titulo='Verificación en dos pasos', activo=True,
+                                   es_admin=es_admin, codigos=codigos)
+        flash('Código incorrecto. Revisa la hora de tu teléfono e inténtalo de nuevo.', 'danger')
+
+    elif accion == 'desactivar' and current_user.totp_activo:
+        if es_admin:
+            flash('Los administradores no pueden desactivar la verificación en dos pasos.', 'warning')
+        elif current_user.check_password(request.form.get('password', '')) and \
+                totp.codigo_valido(current_user, request.form.get('codigo', '')):
+            totp.desactivar(current_user)
+            log_actividad('desactivar_2fa', 'usuario', f'{current_user.username} desactivó la verificación en dos pasos.',
+                          entidad_id=current_user.id)
+            db.session.commit()
+            flash('Verificación en dos pasos desactivada.', 'info')
+            return redirect(url_for('auth.cuenta_2fa'))
+        else:
+            flash('Contraseña o código incorrectos.', 'danger')
+
+    qr = secreto = None
+    if not current_user.totp_activo:
+        secreto = session.setdefault('totp_setup', totp.nuevo_secreto())
+        qr = _qr_png_base64(totp.uri(secreto, current_user.username))
+    return render_template('cuenta_2fa.html', titulo='Verificación en dos pasos', activo=current_user.totp_activo,
+                           es_admin=es_admin, codigos=None, qr=qr, secreto=secreto)
 
 
 @auth_bp.route('/logout', methods=['POST'])

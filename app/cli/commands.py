@@ -78,6 +78,34 @@ def register_commands(app):
                 except Exception as e:
                     conn.rollback(); print(f'ERROR {tabla}.{columna}: {e}')
 
+    @app.cli.command('fix-add-totp')
+    @with_appcontext
+    def fix_add_totp():
+        """Agrega las columnas de verificación en dos pasos a "user". Idempotente."""
+        from app.extensions import db
+        if db.engine.dialect.name == 'postgresql':
+            with db.engine.connect() as conn:
+                conn.execute(text('ALTER TABLE "user" ADD COLUMN IF NOT EXISTS totp_secret TEXT'))
+                conn.execute(text('ALTER TABLE "user" ADD COLUMN IF NOT EXISTS totp_activo BOOLEAN NOT NULL DEFAULT FALSE'))
+                conn.execute(text('ALTER TABLE "user" ADD COLUMN IF NOT EXISTS totp_recovery TEXT'))
+                conn.commit()
+        print('fix-add-totp completado.')
+
+    @app.cli.command('reset-2fa')
+    @click.argument('username')
+    @with_appcontext
+    def reset_2fa(username):
+        """Quita la verificación en dos pasos de un usuario que perdió su teléfono y sus códigos."""
+        from app.extensions import db
+        from app.models import User
+        from app.services import totp
+        user = User.query.filter_by(username=username).first()
+        if not user:
+            print(f'No existe el usuario {username}.'); return
+        totp.desactivar(user)
+        db.session.commit()
+        print(f'Verificación en dos pasos desactivada para {username}.')
+
     @app.cli.command('fix-add-token-usado')
     @with_appcontext
     def fix_add_token_usado():

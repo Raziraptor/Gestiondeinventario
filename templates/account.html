@@ -150,6 +150,10 @@
                             {{ form_password.submit_password(class="btn btn-warning fw-bold shadow-sm py-2") }}
                         </div>
                     </form>
+                    <hr class="my-4">
+                    <a class="btn btn-outline-secondary fw-bold w-100" href="{{ url_for('auth.cuenta_2fa') }}">
+                        <i class="bi bi-shield-lock me-2" aria-hidden="true"></i>Verificación en dos pasos: {{ 'activa' if current_user.totp_activo else 'desactivada' }}
+                    </a>
                 </div>
             </div>
         </div>

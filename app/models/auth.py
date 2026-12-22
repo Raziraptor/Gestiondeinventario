@@ -79,6 +79,11 @@ class User(db.Model, UserMixin):
 
     nombre_completo = db.Column(db.String(120), nullable=True)
 
+    # Verificación en dos pasos (TOTP). El secreto va cifrado con FERNET_KEY; los códigos de recuperación, como hashes.
+    totp_secret   = db.Column(db.Text, nullable=True)
+    totp_activo   = db.Column(db.Boolean, nullable=False, default=False)
+    totp_recovery = db.Column(db.Text, nullable=True)
+
     ordenes_creadas    = db.relationship('OrdenCompra', foreign_keys='OrdenCompra.creador_id',
                                          backref='creador', lazy=True)
     ordenes_canceladas = db.relationship('OrdenCompra', foreign_keys='OrdenCompra.cancelado_por_id',
