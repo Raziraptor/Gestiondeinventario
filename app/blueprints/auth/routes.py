@@ -30,7 +30,7 @@ from wtforms.validators import (
 from . import auth_bp
 from app.extensions import db, limiter
 from app.models import User, Organizacion, TokenUsado
-from app.helpers import now_mx, _flash_err, save_picture, allowed_file, log_actividad
+from app.helpers import now_mx, _flash_err, save_picture, allowed_file, log_actividad, MIN_PASSWORD
 
 
 # ── WTForms ───────────────────────────────────────────────────────────────────
@@ -38,7 +38,7 @@ from app.helpers import now_mx, _flash_err, save_picture, allowed_file, log_acti
 class RegistrationForm(FlaskForm):
     username = StringField('Usuario', validators=[DataRequired(), Length(min=4, max=80)])
     email = StringField('E-mail', validators=[DataRequired(), Email(message='E-mail no válido.')])
-    password = PasswordField('Contraseña', validators=[DataRequired(), Length(min=6)])
+    password = PasswordField('Contraseña', validators=[DataRequired(), Length(min=MIN_PASSWORD, message=f'La contraseña debe tener al menos {MIN_PASSWORD} caracteres.')])
     confirm_password = PasswordField('Confirmar Contraseña',
                                      validators=[DataRequired(), EqualTo('password', message='Las contraseñas deben coincidir.')])
 
@@ -84,7 +84,7 @@ class UpdateAccountForm(FlaskForm):
 
 class ChangePasswordForm(FlaskForm):
     old_password = PasswordField('Contraseña Actual', validators=[DataRequired()])
-    password = PasswordField('Nueva Contraseña', validators=[DataRequired(), Length(min=6)])
+    password = PasswordField('Nueva Contraseña', validators=[DataRequired(), Length(min=MIN_PASSWORD, message=f'La contraseña debe tener al menos {MIN_PASSWORD} caracteres.')])
     confirm_password = PasswordField('Confirmar Nueva Contraseña',
                                      validators=[DataRequired(), EqualTo('password', message='Las contraseñas deben coincidir.')])
     submit_password = SubmitField('Cambiar Contraseña')
@@ -96,7 +96,7 @@ class RequestResetForm(FlaskForm):
 
 
 class ResetPasswordForm(FlaskForm):
-    password = PasswordField('Nueva Contraseña', validators=[DataRequired(), Length(min=6)])
+    password = PasswordField('Nueva Contraseña', validators=[DataRequired(), Length(min=MIN_PASSWORD, message=f'La contraseña debe tener al menos {MIN_PASSWORD} caracteres.')])
     confirm_password = PasswordField('Confirmar Nueva Contraseña',
                                      validators=[DataRequired(), EqualTo('password', message='Las contraseñas deben coincidir.')])
     submit = SubmitField('Restablecer Contraseña')

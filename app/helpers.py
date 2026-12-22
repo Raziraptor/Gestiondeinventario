@@ -51,6 +51,9 @@ def _flash_err(user_msg: str, exc: Exception | None = None) -> None:
 
 # ── Audit log ─────────────────────────────────────────────────────────────────
 
+MIN_PASSWORD = 12  # largo mínimo de contraseña (registro, restablecimiento, cambio y reset por admin)
+
+
 def log_actividad(accion, entidad, descripcion, entidad_id=None):
     """Añade una entrada al audit log. Debe llamarse ANTES del db.session.commit()."""
     try:

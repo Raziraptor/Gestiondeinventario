@@ -45,6 +45,7 @@ from app.helpers import (
     now_mx,
     _flash_err,
     CATEGORIAS_GASTO,
+    MIN_PASSWORD,
 )
 import secrets as _secrets_mod
 
@@ -218,8 +219,8 @@ def admin_reset_password(id):
     # 3. Obtener nueva contraseña del form
     nueva_password = request.form.get('new_password')
 
-    if not nueva_password or len(nueva_password) < 8:
-        flash('La contraseña es muy corta (mínimo 8 caracteres).', 'warning')
+    if not nueva_password or len(nueva_password) < MIN_PASSWORD:
+        flash(f'La contraseña es muy corta (mínimo {MIN_PASSWORD} caracteres).', 'warning')
         return redirect(url_for('admin.lista_usuarios'))
 
     try:

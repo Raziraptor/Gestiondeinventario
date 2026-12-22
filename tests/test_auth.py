@@ -51,8 +51,8 @@ class TestRegistration:
         client.post('/register', data={
             'username': 'newuser01',
             'email': 'newuser01@test.com',
-            'password': 'Pass1234!',
-            'confirm_password': 'Pass1234!',
+            'password': 'Pass1234!Seguro',
+            'confirm_password': 'Pass1234!Seguro',
         }, follow_redirects=True)
         assert User.query.filter_by(username='newuser01').first() is not None
 
@@ -60,8 +60,8 @@ class TestRegistration:
         client.post('/register', data={
             'username': 'invited01',
             'email': 'invited01@test.com',
-            'password': 'Pass1234!',
-            'confirm_password': 'Pass1234!',
+            'password': 'Pass1234!Seguro',
+            'confirm_password': 'Pass1234!Seguro',
             'codigo_invitacion': org.codigo_invitacion,
         }, follow_redirects=True)
         u = User.query.filter_by(username='invited01').first()
@@ -72,8 +72,8 @@ class TestRegistration:
         r = client.post('/register', data={
             'username': 'noinvite01',
             'email': 'noinvite01@test.com',
-            'password': 'Pass1234!',
-            'confirm_password': 'Pass1234!',
+            'password': 'Pass1234!Seguro',
+            'confirm_password': 'Pass1234!Seguro',
             'codigo_invitacion': 'INVALIDO',
         }, follow_redirects=True)
         assert r.status_code == 200
@@ -85,8 +85,8 @@ class TestRegistration:
         r = client.post('/register', data={
             'username': admin_user.username,
             'email': 'otro@test.com',
-            'password': 'Pass1234!',
-            'confirm_password': 'Pass1234!',
+            'password': 'Pass1234!Seguro',
+            'confirm_password': 'Pass1234!Seguro',
         }, follow_redirects=True)
         assert r.status_code == 200
         assert b'ya existe' in r.data
@@ -97,8 +97,8 @@ class TestRegistration:
         r = client.post('/register', data={
             'username': 'otrousr',
             'email': admin_user.email,
-            'password': 'Pass1234!',
-            'confirm_password': 'Pass1234!',
+            'password': 'Pass1234!Seguro',
+            'confirm_password': 'Pass1234!Seguro',
         }, follow_redirects=True)
         assert r.status_code == 200
         assert b'ya est' in r.data  # "ya está registrado"
@@ -107,7 +107,16 @@ class TestRegistration:
         client.post('/register', data={
             'username': 'mismatch01',
             'email': 'mismatch01@test.com',
-            'password': 'Pass1234!',
+            'password': 'Pass1234!Seguro',
             'confirm_password': 'Different!',
         }, follow_redirects=True)
         assert User.query.filter_by(username='mismatch01').first() is None
+
+    def test_register_password_corta_rechazada(self, client):
+        client.post('/register', data={
+            'username': 'corta01',
+            'email': 'corta01@test.com',
+            'password': 'Pass1234!',
+            'confirm_password': 'Pass1234!',
+        }, follow_redirects=True)
+        assert User.query.filter_by(username='corta01').first() is None
