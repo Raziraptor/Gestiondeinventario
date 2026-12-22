@@ -1,3 +1,5 @@
+# Servidor: Ubuntu 22.04 con Python 3.10. Pillow 13 y dnspython 2.9 exigen Python >= 3.11:
+# subirlos requiere migrar a Ubuntu 24.04. Probar siempre en un venv con python3.10 del servidor.
 # Lockfile generado desde el servidor (pip freeze)
 # Actualizar con: pip freeze > requirements.txt en /root/venv
 
@@ -18,7 +20,7 @@ greenlet==3.2.4
 # ── Validación y formularios ───────────────────────────────────────────────────
 email-validator==2.3.0
 WTForms==3.2.1
-dnspython==2.9.2
+dnspython==2.8.0
 
 # ── Plantillas y seguridad ─────────────────────────────────────────────────────
 Jinja2==3.1.6
@@ -28,7 +30,7 @@ itsdangerous==2.2.0
 cryptography==50.0.0
 
 # ── Archivos e imágenes ────────────────────────────────────────────────────────
-Pillow==13.0.0
+Pillow==12.3.0
 qrcode[pil]==8.2
 openpyxl==3.1.5
 et_xmlfile==2.0.0
@@ -75,11 +77,11 @@ pycparser==3.0
 Pygments==2.20.0
 
 # ── AI (no aparece en pip freeze del servidor — verificar manualmente) ─────────
-google-genai
+google-genai==1.73.1
 
 # ── Subida automática a Home Depot (integrations/hd_*.py) ─────────────────────
 playwright==1.60.0
-playwright-stealth
+playwright-stealth==2.0.3
 
 # ── Testing ────────────────────────────────────────────────────────────────────
 pytest==9.0.3
