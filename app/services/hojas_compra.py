@@ -50,6 +50,11 @@ def puede_ver_completa(user):
     return puede_gestionar(user) or bool(user.perm_ver_hojas_compra)
 
 
+def es_hd_hoja(hoja):
+    """El CSV de HD Pro Quick Order solo tiene sentido para hojas de Home Depot."""
+    return 'home depot' in (hoja.proveedor_nombre or '').lower()
+
+
 def puede_entrar(user):
     return puede_capturar(user) or puede_ver_completa(user)
 

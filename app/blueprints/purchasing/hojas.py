@@ -163,6 +163,8 @@ def ver_hoja_compra(id):
                            cierre=hc.cierre_semana(hoja.semana_inicio),
                            ver_completa=hc.puede_ver_completa(current_user),
                            gestionar=hc.puede_gestionar(current_user),
+                           puede_pdf=hc.puede_capturar(current_user),
+                           puede_hd_csv=current_user.rol in ('super_admin', 'admin') and hc.es_hd_hoja(hoja),
                            total=sum(d.subtotal for d in visibles if not d.rechazado))
 
 

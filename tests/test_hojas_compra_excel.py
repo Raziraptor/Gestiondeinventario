@@ -76,10 +76,26 @@ def test_oc_estandar_sigue_omitiendo_filas_sin_producto():
 
 
 def test_hd_csv_excluye_rechazados_y_usa_sku_proveedor(client, mundo):
-    hid = _hoja(mundo, mundo.prov)
+    hid = _hoja(mundo, None, 'Home Depot')
     entrar(client, mundo.admin)
     r = client.get(f'/proyecto-oc/{hid}/exportar-hd-csv')
     assert r.status_code == 200
     filas = list(csv.reader(io.StringIO(r.data.decode('utf-8'))))
     assert filas[0] == ['Item Number', 'Quantity']
     assert sorted(filas[1:]) == [['CB-1', '2'], ['FN-7781', '3']]
+
+
+def test_hd_csv_solo_para_hojas_de_home_depot(client, mundo):
+    hid = _hoja(mundo, mundo.prov)
+    entrar(client, mundo.admin)
+    r = client.get(f'/proyecto-oc/{hid}/exportar-hd-csv')
+    assert r.status_code == 302 and f'/hojas-compra/{hid}' in r.headers['Location']
+
+
+def test_botones_pdf_y_csv_hd_en_la_hoja(client, mundo):
+    hd, otra = _hoja(mundo, None, 'Home Depot'), _hoja(mundo, mundo.prov)
+    entrar(client, mundo.admin)
+    h_hd = client.get(f'/hojas-compra/{hd}').data.decode()
+    h_otra = client.get(f'/hojas-compra/{otra}').data.decode()
+    assert f'/proyecto-oc/{hd}/pdf' in h_hd and f'/proyecto-oc/{hd}/exportar-hd-csv' in h_hd
+    assert f'/proyecto-oc/{otra}/pdf' in h_otra and 'exportar-hd-csv' not in h_otra

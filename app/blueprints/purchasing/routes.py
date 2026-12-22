@@ -827,6 +827,9 @@ def exportar_proyecto_hd_csv(id):
     proyecto_oc = get_item_or_404(ProyectoOC, id)
     if proyecto_oc.semana_inicio is not None and proyecto_oc.organizacion_id != current_user.organizacion_id:
         abort(404)  # get_item_or_404 no filtra org para super_admin; una hoja semanal es solo de su org
+    if proyecto_oc.semana_inicio is not None and not hc.es_hd_hoja(proyecto_oc):
+        flash('El CSV de HD Pro solo aplica a hojas de Home Depot.', 'warning')
+        return redirect(url_for('purchasing.ver_hoja_compra', id=id))
 
     from integrations.hd_quickorder import generar_csv_proyecto
     csv_bytes, omitidos, exportados = generar_csv_proyecto(proyecto_oc)
