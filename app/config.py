@@ -81,6 +81,7 @@ class DevelopmentConfig(Config):
 
 class ProductionConfig(Config):
     DEBUG = False
+    REQUIRE_2FA_ADMIN = True  # admin y super_admin deben activar la verificación en dos pasos
     SESSION_COOKIE_SECURE = True
     REMEMBER_COOKIE_SECURE = True
 

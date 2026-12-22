@@ -1,0 +1,94 @@
+{% extends 'base.html' %}
+{% block title %}{{ titulo }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-3 mb-5">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ url_for('auth.account') }}"><i class="bi bi-person-circle me-1"></i>Mi Cuenta</a></li>
+            <li class="breadcrumb-item active">Verificación en dos pasos</li>
+        </ol>
+    </nav>
+    <div class="page-header mb-4">
+        <div class="page-header-row">
+            <div>
+                <h1 class="page-title"><i class="bi bi-shield-lock"></i>Verificación en dos pasos</h1>
+                <p class="page-subtitle">
+                    {% if activo %}Activa. Al iniciar sesión te pediremos un código de tu app de autenticación.
+                    {% else %}Además de tu contraseña, pediremos un código de 6 dígitos de tu teléfono.{% endif %}
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            {% if codigos %}
+            <div class="card shadow-sm border-0 rounded-4">
+                <div class="card-header bg-transparent pt-4 pb-3 border-bottom border-secondary border-opacity-25">
+                    <h2 class="h5 mb-0 fw-bold"><i class="bi bi-check-circle me-2 text-success"></i>Verificación activada</h2>
+                </div>
+                <div class="card-body p-4">
+                    <p>Guarda estos códigos de recuperación en un lugar seguro. Cada uno sirve una sola vez si pierdes tu teléfono, y <strong>no se volverán a mostrar</strong>.</p>
+                    <ul class="list-unstyled font-monospace fs-5 mb-0">
+                        {% for c in codigos %}<li>{{ c }}</li>{% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% elif activo %}
+            <div class="card shadow-sm border-0 rounded-4">
+                <div class="card-header bg-transparent pt-4 pb-3 border-bottom border-secondary border-opacity-25">
+                    <h2 class="h5 mb-0 fw-bold"><i class="bi bi-check-circle me-2 text-success"></i>Verificación activada</h2>
+                </div>
+                <div class="card-body p-4">
+                    {% if es_admin %}
+                    <p class="mb-0">Los administradores la mantienen activa. Si pierdes tu teléfono y tus códigos de recuperación, otro responsable del servidor puede restablecerla.</p>
+                    {% else %}
+                    <p>Para desactivarla, confirma tu contraseña y un código.</p>
+                    <form method="POST" action="">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="accion" value="desactivar">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small text-muted" for="password">Contraseña</label>
+                            <input class="form-control" type="password" id="password" name="password" autocomplete="current-password" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small text-muted" for="codigo">Código</label>
+                            <input class="form-control" type="text" id="codigo" name="codigo" inputmode="numeric" autocomplete="one-time-code" required>
+                        </div>
+                        <button class="btn btn-outline-danger fw-bold" type="submit">Desactivar verificación</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+            {% else %}
+            <div class="card shadow-sm border-0 rounded-4">
+                <div class="card-header bg-transparent pt-4 pb-3 border-bottom border-secondary border-opacity-25">
+                    <h2 class="h5 mb-0 fw-bold">Activar verificación</h2>
+                </div>
+                <div class="card-body p-4">
+                    <ol class="ps-3">
+                        <li class="mb-2">Instala una app de autenticación (Google Authenticator, Microsoft Authenticator o similar).</li>
+                        <li class="mb-2">Escanea este código QR, o escribe la clave a mano.</li>
+                        <li>Escribe el código de 6 dígitos que muestra la app.</li>
+                    </ol>
+                    <div class="text-center my-3">
+                        <img src="data:image/png;base64,{{ qr }}" alt="Código QR para la app de autenticación" width="200" height="200" class="border rounded-3 bg-white p-1">
+                    </div>
+                    <p class="small text-muted text-center">Clave manual: <span class="font-monospace user-select-all">{{ secreto }}</span></p>
+                    <form method="POST" action="">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="accion" value="activar">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small text-muted" for="codigo">Código de 6 dígitos</label>
+                            <input class="form-control form-control-lg" type="text" id="codigo" name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus>
+                        </div>
+                        <button class="btn btn-primary fw-bold" type="submit">Activar verificación</button>
+                    </form>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,61 @@
+{% extends 'login.html' %}
+
+{# Hereda estilos y scripts del login (tema, spinner del botón #loginSubmitBtn); solo cambia la tarjeta. #}
+{% block content %}
+<div aria-hidden="true" style="
+    position:fixed;width:480px;height:480px;border-radius:50%;
+    background:radial-gradient(circle,var(--accent-tint),transparent 65%);
+    top:-140px;right:-100px;animation:floatGlow 9s ease-in-out infinite;
+    pointer-events:none;z-index:0;"></div>
+
+<button id="authThemeBtn" class="icon-btn" title="Cambiar tema" aria-label="Cambiar tema"
+        style="position:fixed;top:18px;right:18px;z-index:10;">
+    <i id="authThemeIcon" class="ph ph-sun" aria-hidden="true"></i>
+</button>
+
+<div class="anim-pop" style="width:100%;max-width:400px;position:relative;z-index:1;">
+    <div style="display:flex;flex-direction:column;gap:0;">
+        <div style="display:flex;flex-direction:column;align-items:flex-start;gap:14px;margin-bottom:26px;">
+            <div class="sb-logo" style="width:52px;height:52px;border-radius:16px;font-size:26px;">
+                <i class="ph ph-fill ph-cube" aria-hidden="true"></i>
+            </div>
+            <div>
+                <div class="auth-kicker" style="margin-bottom:6px;">Gestor de Inventario</div>
+                <h1 style="font-size:1.7rem;font-weight:800;letter-spacing:-.02em;color:var(--text);margin:0;">
+                    {{ titulo }}
+                </h1>
+                <p style="color:var(--muted);margin:4px 0 0;font-size:.88rem;">
+                    Escribe el código de 6 dígitos de tu app de autenticación.
+                </p>
+            </div>
+        </div>
+
+        <div class="auth-card">
+            <form method="POST" action="" novalidate id="loginForm">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div style="display:flex;flex-direction:column;gap:18px;">
+                    <div class="auth-field">
+                        <label for="codigo">Código</label>
+                        <div class="auth-input-wrap">
+                            <i class="ph ph-shield-check" aria-hidden="true"></i>
+                            <input id="codigo" name="codigo" class="auth-input" type="text" inputmode="numeric"
+                                   autocomplete="one-time-code" maxlength="13" required autofocus
+                                   placeholder="123456" aria-describedby="ayuda-codigo">
+                        </div>
+                        <span id="ayuda-codigo" style="font-size:.76rem;color:var(--muted);">
+                            Si perdiste tu teléfono, escribe un código de recuperación (000000-000000).
+                        </span>
+                    </div>
+                    <button type="submit" class="auth-btn" id="loginSubmitBtn">
+                        Verificar <i class="ph ph-arrow-right" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <div style="text-align:center;margin-top:18px;font-size:.82rem;">
+            <a href="{{ url_for('auth.login') }}" style="font-weight:600;color:var(--accent);">Volver a iniciar sesión</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
